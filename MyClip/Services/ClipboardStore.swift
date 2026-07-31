@@ -1,0 +1,222 @@
+import Foundation
+import GRDB
+
+/// SQLite 持久化层，封装 GRDB
+final class ClipboardStore {
+    private let dbPool: DatabasePool
+
+    /// 数据目录（~/Library/Application Support/MyClip/）
+    let dataDirectory: URL
+
+    init() throws {
+        let fm = FileManager.default
+        let appSupport = try fm.url(
+            for: .applicationSupportDirectory,
+            in: .userDomainMask,
+            appropriateFor: nil,
+            create: true
+        )
+        dataDirectory = appSupport.appendingPathComponent("MyClip", isDirectory: true)
+        try fm.createDirectory(at: dataDirectory, withIntermediateDirectories: true)
+
+        let dbURL = dataDirectory.appendingPathComponent(AppConstants.dbFileName)
+        AppLog.store.info("数据库路径: \(dbURL.path)")
+
+        var config = Configuration()
+        config.prepareDatabase { db in
+            // 开启 WAL 模式，并发读写不阻塞
+            try db.execute(sql: "PRAGMA journal_mode=WAL")
+            try db.execute(sql: "PRAGMA synchronous=NORMAL")
+            try db.execute(sql: "PRAGMA foreign_keys=ON")
+        }
+        dbPool = try DatabasePool(path: dbURL.path, configuration: config)
+
+        try migrate()
+    }
+
+    // MARK: - 建表迁移
+
+    private func migrate() throws {
+        try dbPool.write { db in
+            try db.create(table: ClipboardItem.databaseTableName, ifNotExists: true) { t in
+                t.column("id", .text).primaryKey()
+                t.column("content", .text).notNull()
+                t.column("type", .text).notNull()
+                t.column("timestamp", .datetime).notNull()
+                t.column("data_path", .text)
+                t.column("preview", .text).notNull().defaults(to: "")
+                t.column("is_favorite", .boolean).notNull().defaults(to: false)
+                t.column("hash", .text).notNull()
+                t.column("app_source", .text)
+            }
+            try db.create(index: "idx_items_timestamp", on: ClipboardItem.databaseTableName, columns: ["timestamp"], ifNotExists: true)
+            try db.create(index: "idx_items_type", on: ClipboardItem.databaseTableName, columns: ["type"], ifNotExists: true)
+            try db.create(index: "idx_items_hash", on: ClipboardItem.databaseTableName, columns: ["hash"], ifNotExists: true)
+
+            // snippets 表（快捷回复模板）
+            try db.create(table: ClipSnippet.databaseTableName, ifNotExists: true) { t in
+                t.column("id", .text).primaryKey()
+                t.column("title", .text).notNull()
+                t.column("content", .text).notNull()
+                t.column("category", .text)
+                t.column("sort_index", .integer).notNull().defaults(to: 0)
+                t.column("created_at", .datetime).notNull()
+            }
+        }
+        AppLog.store.info("数据库迁移完成")
+    }
+
+    // MARK: - CRUD
+
+    /// 插入一条记录（超过最大条数时自动删除最旧的非收藏记录）
+    func insert(_ item: ClipboardItem) throws {
+        try dbPool.write { db in
+            var copy = item
+            try copy.insert(db)
+
+            // 超过最大记录数时删除最旧的非收藏记录
+            let limit = currentMaxItems()
+            let count = try ClipboardItem.fetchCount(db)
+            if count > limit {
+                let excess = count - limit
+                _ = try ClipboardItem
+                    .filter(Column("is_favorite") == false)
+                    .order(Column("timestamp").asc)
+                    .limit(excess)
+                    .deleteAll(db)
+            }
+        }
+    }
+
+    /// 从 UserDefaults 读取最大记录数
+    private func currentMaxItems() -> Int {
+        let v = UserDefaults.standard.integer(forKey: "maxItems")
+        return v > 0 ? v : AppConstants.maxItems
+    }
+
+    /// 启动时执行一次自动清理
+    func performStartupCleanup() {
+        let days = UserDefaults.standard.integer(forKey: "autoCleanupDays")
+        if days > 0 {
+            try? cleanupOlderThan(days: days)
+        }
+    }
+
+    /// 检查 hash 是否已存在（去重）
+    func exists(hash: String, within window: TimeInterval = AppConstants.dedupWindow) throws -> Bool {
+        let cutoff = Date().addingTimeInterval(-window)
+        return try dbPool.read { db in
+            try ClipboardItem
+                .filter(Column("hash") == hash && Column("timestamp") > cutoff)
+                .fetchCount(db) > 0
+        }
+    }
+
+    /// 按时间倒序加载历史
+    func loadItems(limit: Int = AppConstants.maxItems, offset: Int = 0) throws -> [ClipboardItem] {
+        try dbPool.read { db in
+            try ClipboardItem
+                .order(Column("is_favorite").desc, Column("timestamp").desc)
+                .limit(limit, offset: offset)
+                .fetchAll(db)
+        }
+    }
+
+    /// 搜索（preview 字段 LIKE）
+    func search(keyword: String, type: ClipboardItemType? = nil, limit: Int = AppConstants.maxItems, offset: Int = 0) throws -> [ClipboardItem] {
+        let pattern = "%\(keyword)%"
+        return try dbPool.read { db in
+            var request = ClipboardItem.filter(Column("preview").like(pattern))
+            if let type = type {
+                request = request.filter(Column("type") == type.rawValue)
+            }
+            return try request
+                .order(Column("is_favorite").desc, Column("timestamp").desc)
+                .limit(limit, offset: offset)
+                .fetchAll(db)
+        }
+    }
+
+    /// 按类型筛选
+    func loadByType(_ type: ClipboardItemType, limit: Int = AppConstants.maxItems, offset: Int = 0) throws -> [ClipboardItem] {
+        try dbPool.read { db in
+            try ClipboardItem
+                .filter(Column("type") == type.rawValue)
+                .order(Column("is_favorite").desc, Column("timestamp").desc)
+                .limit(limit, offset: offset)
+                .fetchAll(db)
+        }
+    }
+
+    /// 删除单条
+    func delete(id: String) throws {
+        try dbPool.write { db in
+            _ = try ClipboardItem.deleteOne(db, key: id)
+        }
+    }
+
+    /// 切换收藏状态
+    func toggleFavorite(id: String) throws {
+        try dbPool.write { db in
+            if var item = try ClipboardItem.fetchOne(db, key: id) {
+                item.isFavorite.toggle()
+                try item.update(db)
+            }
+        }
+    }
+
+    /// 清空全部（保留收藏）
+    func clearAll(keepingFavorites: Bool = true) throws {
+        try dbPool.write { db in
+            let request: QueryInterfaceRequest<ClipboardItem>
+            if keepingFavorites {
+                request = ClipboardItem.filter(Column("is_favorite") == false)
+            } else {
+                request = ClipboardItem.all()
+            }
+            _ = try request.deleteAll(db)
+        }
+    }
+
+    /// 清理超过天数的记录（保留收藏）
+    func cleanupOlderThan(days: Int) throws {
+        guard days > 0 else { return }
+        let cutoff = Date().addingTimeInterval(TimeInterval(-days * 86400))
+        try dbPool.write { db in
+            _ = try ClipboardItem
+                .filter(Column("timestamp") < cutoff && Column("is_favorite") == false)
+                .deleteAll(db)
+        }
+        AppLog.store.info("已清理 \(days) 天前的记录")
+    }
+
+    /// 记录总数
+    func count() throws -> Int {
+        try dbPool.read { db in
+            try ClipboardItem.fetchCount(db)
+        }
+    }
+
+    // MARK: - Snippets CRUD
+
+    func loadSnippets() throws -> [ClipSnippet] {
+        try dbPool.read { db in
+            try ClipSnippet
+                .order(Column("sort_index").asc, Column("created_at").desc)
+                .fetchAll(db)
+        }
+    }
+
+    func saveSnippet(_ snippet: ClipSnippet) throws {
+        try dbPool.write { db in
+            var copy = snippet
+            try copy.insert(db)
+        }
+    }
+
+    func deleteSnippet(id: String) throws {
+        try dbPool.write { db in
+            _ = try ClipSnippet.deleteOne(db, key: id)
+        }
+    }
+}

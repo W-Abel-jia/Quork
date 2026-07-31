@@ -1,0 +1,245 @@
+import SwiftUI
+
+/// 主窗口内容
+struct MainWindow: View {
+    @ObservedObject var viewModel: HistoryViewModel
+    @ObservedObject var permissions: PermissionsManager
+
+    var body: some View {
+        VStack(spacing: 0) {
+            // 权限缺失提示
+            if !permissions.hasAccessibilityPermission {
+                permissionBanner
+            }
+
+            // 搜索栏 + 分页按钮（右侧紧凑）
+            HStack(spacing: 6) {
+                SearchBar(text: $viewModel.searchText)
+                paginationControl
+            }
+            .padding(12)
+
+            // 类型筛选
+            typeFilter
+
+            Divider()
+
+            // 历史列表
+            if viewModel.items.isEmpty {
+                emptyState
+            } else {
+                listContent
+            }
+
+            Divider()
+
+            // 底部状态栏
+            statusBar
+        }
+        .frame(minWidth: 420, minHeight: 360)
+        .background(.regularMaterial)
+        .overlay(alignment: .bottom) {
+            if viewModel.showUndoToast {
+                undoToast
+                    .padding(.bottom, 40)
+                    .transition(.move(edge: .bottom).combined(with: .opacity))
+            }
+        }
+        .animation(.easeInOut(duration: 0.25), value: viewModel.showUndoToast)
+    }
+
+    // MARK: - 子视图
+
+    private var permissionBanner: some View {
+        HStack(spacing: 8) {
+            Image(systemName: "exclamationmark.triangle.fill")
+                .foregroundStyle(.orange)
+            VStack(alignment: .leading, spacing: 2) {
+                Text("需要辅助功能权限以启用全局热键")
+                    .font(.system(size: 12))
+                Text("点「去授权」→ 系统设置 → 隐私与安全性 → 辅助功能 → 勾选 MyClip")
+                    .font(.system(size: 10))
+                    .foregroundStyle(.secondary)
+                Text("如已勾选仍提示，请取消后重新勾选（开发模式签名变化导致）")
+                    .font(.system(size: 10))
+                    .foregroundStyle(.secondary)
+            }
+            Spacer()
+            Button("去授权") {
+                // 打开系统设置时面板不自动隐藏，用户回来还能看到
+                (NSApp.delegate as? AppDelegate)?.suppressAutoHide = true
+                permissions.openSystemAccessibilitySettings()
+                // 用户从设置回来后自动刷新
+                DispatchQueue.main.asyncAfter(deadline: .now() + 2) {
+                    permissions.refresh()
+                }
+            }
+            .buttonStyle(.bordered)
+            .controlSize(.small)
+        }
+        .padding(.horizontal, 12)
+        .padding(.vertical, 8)
+        .background(.orange.opacity(0.1))
+    }
+
+    /// 翻页控制：‹ 1/10 ›（紧凑版）
+    private var paginationControl: some View {
+        HStack(spacing: 2) {
+            Button(action: viewModel.prevPage) {
+                Image(systemName: "chevron.left")
+                    .font(.system(size: 10, weight: .medium))
+                    .frame(width: 18, height: 22)
+            }
+            .buttonStyle(.plain)
+            .disabled(!viewModel.canPrev)
+            .opacity(viewModel.canPrev ? 1 : 0.3)
+
+            Text("\(viewModel.currentPage + 1)/\(viewModel.totalPages)")
+                .font(.system(size: 10, weight: .medium).monospacedDigit())
+                .foregroundStyle(.secondary)
+                .frame(minWidth: 28)
+
+            Button(action: viewModel.nextPage) {
+                Image(systemName: "chevron.right")
+                    .font(.system(size: 10, weight: .medium))
+                    .frame(width: 18, height: 22)
+            }
+            .buttonStyle(.plain)
+            .disabled(!viewModel.canNext)
+            .opacity(viewModel.canNext ? 1 : 0.3)
+        }
+        .padding(.horizontal, 4)
+        .background(.thinMaterial, in: RoundedRectangle(cornerRadius: 6))
+    }
+
+    /// 删除撤销 toast
+    private var undoToast: some View {
+        HStack(spacing: 8) {
+            Text("已删除")
+                .font(.system(size: 12))
+                .foregroundStyle(.secondary)
+            Spacer()
+            Button("撤销") {
+                viewModel.undoDelete()
+            }
+            .buttonStyle(.bordered)
+            .controlSize(.small)
+        }
+        .padding(.horizontal, 16)
+        .padding(.vertical, 10)
+        .frame(width: 200)
+        .background(.regularMaterial, in: RoundedRectangle(cornerRadius: 10))
+        .shadow(color: .black.opacity(0.15), radius: 8, y: 2)
+    }
+
+    private var typeFilter: some View {
+        HStack(spacing: 6) {
+            FilterChip(title: "全部", isSelected: viewModel.selectedType == nil) {
+                viewModel.selectedType = nil
+            }
+            ForEach(ClipboardItemType.allCases, id: \.self) { type in
+                FilterChip(title: type.displayName, isSelected: viewModel.selectedType == type) {
+                    viewModel.selectedType = viewModel.selectedType == type ? nil : type
+                }
+            }
+            Spacer()
+        }
+        .padding(.horizontal, 12)
+        .padding(.bottom, 8)
+    }
+
+    private var listContent: some View {
+        ScrollView {
+            ScrollViewReader { proxy in
+                LazyVStack(spacing: 0) {
+                    ForEach(Array(viewModel.items.enumerated()), id: \.element.id) { index, item in
+                        HistoryListRow(
+                            item: item,
+                            index: index,
+                            isSelected: viewModel.selectedIndex == index,
+                            onCopy: { viewModel.copyToClipboard(item) },
+                            onPaste: { viewModel.copyAndPaste(item) },
+                            onToggleFavorite: { viewModel.toggleFavorite(item) },
+                            onDelete: { viewModel.delete(item) }
+                        )
+                        .id(item.id)
+                        Divider().padding(.leading, 48)
+                    }
+                }
+                .onChange(of: viewModel.selectedIndex) { idx in
+                    if let idx = idx, idx < viewModel.items.count {
+                        withAnimation(.easeOut(duration: 0.15)) {
+                            proxy.scrollTo(viewModel.items[idx].id, anchor: .center)
+                        }
+                    }
+                }
+            }
+        }
+    }
+
+    private var emptyState: some View {
+        VStack(spacing: 8) {
+            Image(systemName: "clipboard")
+                .font(.system(size: 36))
+                .foregroundStyle(.tertiary)
+            Text(viewModel.searchText.isEmpty ? "还没有剪贴板记录" : "没有匹配的结果")
+                .font(.system(size: 13))
+                .foregroundStyle(.secondary)
+            Text(viewModel.searchText.isEmpty ? "复制点东西试试" : "换个关键词")
+                .font(.system(size: 11))
+                .foregroundStyle(.tertiary)
+        }
+        .frame(maxWidth: .infinity, maxHeight: .infinity)
+        .padding(.vertical, 40)
+    }
+
+    private var statusBar: some View {
+        HStack(spacing: 8) {
+            Text("\(viewModel.items.count) 条记录")
+                .font(.system(size: 11))
+                .foregroundStyle(.secondary)
+            Spacer()
+            // 设置按钮
+            Button {
+                AppLog.ui.info("齿轮按钮被点击")
+                AppDelegate.shared?.openSettings()
+            } label: {
+                Image(systemName: "gearshape")
+                    .font(.system(size: 12))
+                    .foregroundStyle(.secondary)
+                    .frame(width: 24, height: 24)  // 扩大点击区域
+                    .contentShape(Rectangle())
+            }
+            .buttonStyle(.plain)
+
+            Button("清空") {
+                viewModel.clearAll()
+            }
+            .buttonStyle(.bordered)
+            .controlSize(.small)
+            .disabled(viewModel.items.isEmpty)
+        }
+        .padding(.horizontal, 12)
+        .padding(.vertical, 6)
+    }
+}
+
+/// 筛选小芯片
+private struct FilterChip: View {
+    let title: String
+    let isSelected: Bool
+    let action: () -> Void
+
+    var body: some View {
+        Button(action: action) {
+            Text(title)
+                .font(.system(size: 11))
+                .padding(.horizontal, 8)
+                .padding(.vertical, 4)
+                .background(isSelected ? Color.accentColor.opacity(0.2) : Color.clear,
+                            in: Capsule())
+                .foregroundStyle(isSelected ? .primary : .secondary)
+        }
+        .buttonStyle(.plain)
+    }
+}

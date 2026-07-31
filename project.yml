@@ -1,0 +1,99 @@
+name: MyClip
+options:
+  bundleIdPrefix: com.myclip
+  deploymentTarget:
+    macOS: "13.0"
+  createIntermediateGroups: true
+  generateEmptyDirectories: true
+
+settings:
+  base:
+    SWIFT_VERSION: "5.9"
+    MARKETING_VERSION: "0.1.0"
+    CURRENT_PROJECT_VERSION: "1"
+    DEVELOPMENT_TEAM: ""
+    CODE_SIGN_STYLE: Automatic
+    CODE_SIGN_IDENTITY: "-"
+    ENABLE_HARDENED_RUNTIME: YES
+
+packages:
+  GRDB:
+    url: https://github.com/groue/GRDB.swift.git
+    from: "6.29.0"
+  KeyboardShortcuts:
+    url: https://github.com/sindresorhus/KeyboardShortcuts.git
+    from: "2.0.0"
+
+targets:
+  MyClip:
+    type: application
+    platform: macOS
+    sources:
+      - path: MyClip
+    resources:
+      - path: MyClip/Resources/Assets.xcassets
+    info:
+      path: MyClip/Resources/Info.plist
+      properties:
+        CFBundleName: MyClip
+        CFBundleDisplayName: MyClip
+        CFBundleShortVersionString: "$(MARKETING_VERSION)"
+        CFBundleVersion: "$(CURRENT_PROJECT_VERSION)"
+        LSMinimumSystemVersion: "$(MACOSX_DEPLOYMENT_TARGET)"
+        LSUIElement: true
+        LSApplicationCategoryType: public.app-category.productivity
+        NSHumanReadableCopyright: ""
+        NSPrincipalClass: NSApplication
+    settings:
+      base:
+        PRODUCT_BUNDLE_IDENTIFIER: com.myclip.app
+        PRODUCT_NAME: MyClip
+        CODE_SIGN_ENTITLEMENTS: MyClip/Resources/MyClip.entitlements
+        INFOPLIST_KEY_NSHumanReadableCopyright: ""
+        ENABLE_PREVIEWS: YES
+    dependencies:
+      - package: GRDB
+        product: GRDB
+      - package: KeyboardShortcuts
+        product: KeyboardShortcuts
+    buildPhases:
+      - name: Reset Accessibility TCC
+        script: |
+          tccutil reset Accessibility "${PRODUCT_BUNDLE_IDENTIFIER}" 2>/dev/null || true
+
+  MyClipTests:
+    type: bundle.unit-test
+    platform: macOS
+    sources:
+      - path: MyClipTests
+    dependencies:
+      - target: MyClip
+    settings:
+      base:
+        PRODUCT_BUNDLE_IDENTIFIER: com.myclip.tests
+
+  MyClipUITests:
+    type: bundle.ui-testing
+    platform: macOS
+    sources:
+      - path: MyClipUITests
+    dependencies:
+      - target: MyClip
+    settings:
+      base:
+        PRODUCT_BUNDLE_IDENTIFIER: com.myclip.uitests
+
+schemes:
+  MyClip:
+    build:
+      targets:
+        MyClip: all
+    run:
+      config: Debug
+    test:
+      config: Debug
+      targets:
+        - MyClipTests
+        - MyClipUITests
+    archive:
+      config: Release
