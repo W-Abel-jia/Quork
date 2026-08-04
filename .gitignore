@@ -17,3 +17,4 @@ Package.resolved
 
 # 工作目录
 .workbuddy/
+dist/
