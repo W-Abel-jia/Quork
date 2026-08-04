@@ -25,7 +25,7 @@ packages:
     from: "2.0.0"
 
 targets:
-  MyClip:
+  Quork:
     type: application
     platform: macOS
     sources:
@@ -35,8 +35,8 @@ targets:
     info:
       path: MyClip/Resources/Info.plist
       properties:
-        CFBundleName: MyClip
-        CFBundleDisplayName: MyClip
+        CFBundleName: Quork
+        CFBundleDisplayName: Quork
         CFBundleShortVersionString: "$(MARKETING_VERSION)"
         CFBundleVersion: "$(CURRENT_PROJECT_VERSION)"
         LSMinimumSystemVersion: "$(MACOSX_DEPLOYMENT_TARGET)"
@@ -44,11 +44,11 @@ targets:
         LSApplicationCategoryType: public.app-category.productivity
         NSHumanReadableCopyright: ""
         NSPrincipalClass: NSApplication
-        NSAppleEventsUsageDescription: "MyClip 需要控制 Finder 以实现文件剪切粘贴功能"
+        NSAppleEventsUsageDescription: "Quork 需要控制 Finder 以实现文件剪切粘贴功能"
     settings:
       base:
-        PRODUCT_BUNDLE_IDENTIFIER: com.myclip.app
-        PRODUCT_NAME: MyClip
+        PRODUCT_BUNDLE_IDENTIFIER: com.quork.app
+        PRODUCT_NAME: Quork
         CODE_SIGN_ENTITLEMENTS: MyClip/Resources/MyClip.entitlements
         INFOPLIST_KEY_NSHumanReadableCopyright: ""
         ENABLE_PREVIEWS: YES
@@ -62,39 +62,39 @@ targets:
         script: |
           tccutil reset Accessibility "${PRODUCT_BUNDLE_IDENTIFIER}" 2>/dev/null || true
 
-  MyClipTests:
+  QuorkTests:
     type: bundle.unit-test
     platform: macOS
     sources:
       - path: MyClipTests
     dependencies:
-      - target: MyClip
+      - target: Quork
     settings:
       base:
-        PRODUCT_BUNDLE_IDENTIFIER: com.myclip.tests
+        PRODUCT_BUNDLE_IDENTIFIER: com.quork.tests
 
-  MyClipUITests:
+  QuorkUITests:
     type: bundle.ui-testing
     platform: macOS
     sources:
       - path: MyClipUITests
     dependencies:
-      - target: MyClip
+      - target: Quork
     settings:
       base:
-        PRODUCT_BUNDLE_IDENTIFIER: com.myclip.uitests
+        PRODUCT_BUNDLE_IDENTIFIER: com.quork.uitests
 
 schemes:
-  MyClip:
+  Quork:
     build:
       targets:
-        MyClip: all
+        Quork: all
     run:
       config: Debug
     test:
       config: Debug
       targets:
-        - MyClipTests
-        - MyClipUITests
+        - QuorkTests
+        - QuorkUITests
     archive:
       config: Release

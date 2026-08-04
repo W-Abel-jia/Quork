@@ -15,9 +15,9 @@
             buildForAnalyzing = "YES">
             <BuildableReference
                BuildableIdentifier = "primary"
-               BlueprintIdentifier = "7D60F0953A513EEB2D3F60BC"
-               BuildableName = "MyClip.app"
-               BlueprintName = "MyClip"
+               BlueprintIdentifier = "B49631185678B1F80B405ABD"
+               BuildableName = "Quork.app"
+               BlueprintName = "Quork"
                ReferencedContainer = "container:MyClip.xcodeproj">
             </BuildableReference>
          </BuildActionEntry>
@@ -32,9 +32,9 @@
       <MacroExpansion>
          <BuildableReference
             BuildableIdentifier = "primary"
-            BlueprintIdentifier = "7D60F0953A513EEB2D3F60BC"
-            BuildableName = "MyClip.app"
-            BlueprintName = "MyClip"
+            BlueprintIdentifier = "B49631185678B1F80B405ABD"
+            BuildableName = "Quork.app"
+            BlueprintName = "Quork"
             ReferencedContainer = "container:MyClip.xcodeproj">
          </BuildableReference>
       </MacroExpansion>
@@ -44,9 +44,9 @@
             parallelizable = "NO">
             <BuildableReference
                BuildableIdentifier = "primary"
-               BlueprintIdentifier = "22A59D58FEC93B96416F3A2F"
-               BuildableName = "MyClipTests.xctest"
-               BlueprintName = "MyClipTests"
+               BlueprintIdentifier = "7D3663FEEF24C3A25D6FD2A6"
+               BuildableName = "QuorkTests.xctest"
+               BlueprintName = "QuorkTests"
                ReferencedContainer = "container:MyClip.xcodeproj">
             </BuildableReference>
          </TestableReference>
@@ -55,9 +55,9 @@
             parallelizable = "NO">
             <BuildableReference
                BuildableIdentifier = "primary"
-               BlueprintIdentifier = "F647FA1BCDB2EC5827C3F002"
-               BuildableName = "MyClipUITests.xctest"
-               BlueprintName = "MyClipUITests"
+               BlueprintIdentifier = "BE5F96999F19C59C3A535E4D"
+               BuildableName = "QuorkUITests.xctest"
+               BlueprintName = "QuorkUITests"
                ReferencedContainer = "container:MyClip.xcodeproj">
             </BuildableReference>
          </TestableReference>
@@ -79,9 +79,9 @@
          runnableDebuggingMode = "0">
          <BuildableReference
             BuildableIdentifier = "primary"
-            BlueprintIdentifier = "7D60F0953A513EEB2D3F60BC"
-            BuildableName = "MyClip.app"
-            BlueprintName = "MyClip"
+            BlueprintIdentifier = "B49631185678B1F80B405ABD"
+            BuildableName = "Quork.app"
+            BlueprintName = "Quork"
             ReferencedContainer = "container:MyClip.xcodeproj">
          </BuildableReference>
       </BuildableProductRunnable>
@@ -98,9 +98,9 @@
          runnableDebuggingMode = "0">
          <BuildableReference
             BuildableIdentifier = "primary"
-            BlueprintIdentifier = "7D60F0953A513EEB2D3F60BC"
-            BuildableName = "MyClip.app"
-            BlueprintName = "MyClip"
+            BlueprintIdentifier = "B49631185678B1F80B405ABD"
+            BuildableName = "Quork.app"
+            BlueprintName = "Quork"
             ReferencedContainer = "container:MyClip.xcodeproj">
          </BuildableReference>
       </BuildableProductRunnable>

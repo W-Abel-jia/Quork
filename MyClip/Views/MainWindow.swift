@@ -57,7 +57,7 @@ struct MainWindow: View {
             VStack(alignment: .leading, spacing: 2) {
                 Text("需要辅助功能权限以启用全局热键")
                     .font(.system(size: 12))
-                Text("点「去授权」→ 系统设置 → 隐私与安全性 → 辅助功能 → 勾选 MyClip")
+                Text("点「去授权」→ 系统设置 → 隐私与安全性 → 辅助功能 → 勾选 Quork")
                     .font(.system(size: 10))
                     .foregroundStyle(.secondary)
                 Text("如已勾选仍提示，请取消后重新勾选（开发模式签名变化导致）")

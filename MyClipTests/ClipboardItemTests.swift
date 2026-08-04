@@ -1,5 +1,5 @@
 import XCTest
-@testable import MyClip
+@testable import Quork
 
 final class ClipboardItemTests: XCTestCase {
 

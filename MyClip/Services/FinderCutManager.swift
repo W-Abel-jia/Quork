@@ -4,7 +4,7 @@ import CoreGraphics
 /// 访达剪切管理器
 ///
 /// 通过 CGEventTap 无缝接管 Finder 内的 ⌘X / ⌘V：
-/// - Finder 是前台时按 ⌘X：读取当前选中文件到内存（不写入 MyClip 历史记录）
+/// - Finder 是前台时按 ⌘X：读取当前选中文件到内存（不写入 Quork 历史记录）
 /// - Finder 是前台时按 ⌘V：若有剪切中的文件，移动到 Finder 当前打开的目录，
 ///   然后清空暂存；否则不拦截，正常复制粘贴
 /// - 不在前台 Finder 时：不拦截任何事件

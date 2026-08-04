@@ -3,7 +3,7 @@ import KeyboardShortcuts
 import ServiceManagement
 
 @main
-struct MyClipApp: App {
+struct QuorkApp: App {
     @NSApplicationDelegateAdaptor(AppDelegate.self) private var appDelegate
 
     var body: some Scene {

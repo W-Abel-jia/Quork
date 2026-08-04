@@ -7,45 +7,45 @@
 	objects = {
 
 /* Begin PBXBuildFile section */
-		119BDFE169B7BE88F6237E02 /* Assets.xcassets in Resources */ = {isa = PBXBuildFile; fileRef = B56C2A2CE9233063528E347F /* Assets.xcassets */; };
-		23263948E0447A7579BF6FA5 /* HistoryListRow.swift in Sources */ = {isa = PBXBuildFile; fileRef = 35940D734A68CEE2C30494A5 /* HistoryListRow.swift */; };
-		2A7BAD1BB0433144506448DC /* SnippetViewModel.swift in Sources */ = {isa = PBXBuildFile; fileRef = 3EEE9612400DA9F4F06637CC /* SnippetViewModel.swift */; };
-		2CABC2DE3681628D634B9378 /* MyClipUITests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 3D27D04DF717DA1A3D658144 /* MyClipUITests.swift */; };
-		2F7A43FA8C9B55F5FB7DA89D /* AppDelegate.swift in Sources */ = {isa = PBXBuildFile; fileRef = 51F326FC14358BDEB369A827 /* AppDelegate.swift */; };
-		30AEB5F362A34695F6B3A5D9 /* Logger.swift in Sources */ = {isa = PBXBuildFile; fileRef = 262E50D085BABB354BF05520 /* Logger.swift */; };
-		3D25F838AE33919BD32E9457 /* ClipboardStore.swift in Sources */ = {isa = PBXBuildFile; fileRef = 4DFCCAD8D6DDFE39873803E0 /* ClipboardStore.swift */; };
-		5B9F74744B2467261CB0CD7E /* PermissionsManager.swift in Sources */ = {isa = PBXBuildFile; fileRef = 2831DC54A022B2A22C5F44CF /* PermissionsManager.swift */; };
-		5DB7FBEB0900558C803058E4 /* ClipboardItem.swift in Sources */ = {isa = PBXBuildFile; fileRef = 154161549C7EE9453B088D84 /* ClipboardItem.swift */; };
-		64B50CEF8586DF62220C71A8 /* GRDB in Frameworks */ = {isa = PBXBuildFile; productRef = C9C047C2EF84851DF58F08AA /* GRDB */; };
-		7233660291E7A59600A1320D /* SnippetPanel.swift in Sources */ = {isa = PBXBuildFile; fileRef = 090F09E23E0262E72CDFB97E /* SnippetPanel.swift */; };
-		730896816EEDFCD9D630E5DE /* HistoryViewModel.swift in Sources */ = {isa = PBXBuildFile; fileRef = 34745582203D925F940DE500 /* HistoryViewModel.swift */; };
-		7582A73B1B0FADCA7DD210FE /* MainWindow.swift in Sources */ = {isa = PBXBuildFile; fileRef = E1DA6A88447750A3776213BB /* MainWindow.swift */; };
-		8982E5BA16506DAC4CF5C901 /* ClipboardMonitor.swift in Sources */ = {isa = PBXBuildFile; fileRef = 1AFDD346FE0D693CDCC57E43 /* ClipboardMonitor.swift */; };
-		913F8B120109CD08F28BB076 /* ClipboardItemTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 5EFA7E4ED6ED58EA419ABDB2 /* ClipboardItemTests.swift */; };
-		93673F5DEF059719BBFCB922 /* Constants.swift in Sources */ = {isa = PBXBuildFile; fileRef = EAF28FE2B4786B13906A2E5B /* Constants.swift */; };
-		B537DCA7BD2AC57378F44909 /* KeyboardShortcuts in Frameworks */ = {isa = PBXBuildFile; productRef = 4D7768ECAA93FE01D240A314 /* KeyboardShortcuts */; };
-		B5A0399B46B979ABEE1FBE38 /* HotkeyManager.swift in Sources */ = {isa = PBXBuildFile; fileRef = BE7146785282D6CC44F7D74E /* HotkeyManager.swift */; };
-		C3A3A5D6EEC2F3265016A576 /* SearchBar.swift in Sources */ = {isa = PBXBuildFile; fileRef = 099D26B9372235D5FD0305A1 /* SearchBar.swift */; };
-		E2380C4EEC9BF1860A4966A3 /* FinderCutManager.swift in Sources */ = {isa = PBXBuildFile; fileRef = DA698C0C1F0A727894A1DA4D /* FinderCutManager.swift */; };
-		E596CA4A07F87825B607CBBF /* ClipSnippet.swift in Sources */ = {isa = PBXBuildFile; fileRef = B5DFE3EEEE48B5FC26F85956 /* ClipSnippet.swift */; };
-		F7DC84102475F41545DE19E0 /* ClipboardItemType.swift in Sources */ = {isa = PBXBuildFile; fileRef = F8BA6E1EC62A811AE16859FA /* ClipboardItemType.swift */; };
-		FD08315AB518ADF1981415A3 /* MyClipApp.swift in Sources */ = {isa = PBXBuildFile; fileRef = 64AB631DA26E7316F978FC4E /* MyClipApp.swift */; };
+		004AEE871FDFA0101268807F /* MainWindow.swift in Sources */ = {isa = PBXBuildFile; fileRef = E1DA6A88447750A3776213BB /* MainWindow.swift */; };
+		220A44E2745C5EECCB722CB9 /* Assets.xcassets in Resources */ = {isa = PBXBuildFile; fileRef = B56C2A2CE9233063528E347F /* Assets.xcassets */; };
+		38F6F0A49EDB88461B12612B /* HistoryListRow.swift in Sources */ = {isa = PBXBuildFile; fileRef = 35940D734A68CEE2C30494A5 /* HistoryListRow.swift */; };
+		4609F1B5B3975C6FFCDD8501 /* SnippetViewModel.swift in Sources */ = {isa = PBXBuildFile; fileRef = 3EEE9612400DA9F4F06637CC /* SnippetViewModel.swift */; };
+		4795A0393FDFE2081CBD62BE /* MyClipApp.swift in Sources */ = {isa = PBXBuildFile; fileRef = 64AB631DA26E7316F978FC4E /* MyClipApp.swift */; };
+		4A4962801B345393A68B61C7 /* HistoryViewModel.swift in Sources */ = {isa = PBXBuildFile; fileRef = 34745582203D925F940DE500 /* HistoryViewModel.swift */; };
+		87789B1592D75F2102FB8C8C /* SearchBar.swift in Sources */ = {isa = PBXBuildFile; fileRef = 099D26B9372235D5FD0305A1 /* SearchBar.swift */; };
+		8ACDA7DD9A04C53800FE67C2 /* AppDelegate.swift in Sources */ = {isa = PBXBuildFile; fileRef = 51F326FC14358BDEB369A827 /* AppDelegate.swift */; };
+		9583FBF3FFF958B9E5DEC729 /* ClipboardItem.swift in Sources */ = {isa = PBXBuildFile; fileRef = 154161549C7EE9453B088D84 /* ClipboardItem.swift */; };
+		9DD59BC67F9FB9F3EE89B348 /* FinderCutManager.swift in Sources */ = {isa = PBXBuildFile; fileRef = DA698C0C1F0A727894A1DA4D /* FinderCutManager.swift */; };
+		9F30C5F3933FFD0B4838CCD7 /* Constants.swift in Sources */ = {isa = PBXBuildFile; fileRef = EAF28FE2B4786B13906A2E5B /* Constants.swift */; };
+		A8830252B663172911BA2A6B /* ClipboardItemType.swift in Sources */ = {isa = PBXBuildFile; fileRef = F8BA6E1EC62A811AE16859FA /* ClipboardItemType.swift */; };
+		B10E364C1EF616058DD3DB58 /* HotkeyManager.swift in Sources */ = {isa = PBXBuildFile; fileRef = BE7146785282D6CC44F7D74E /* HotkeyManager.swift */; };
+		B430B91F757E4C2EC97748BC /* Logger.swift in Sources */ = {isa = PBXBuildFile; fileRef = 262E50D085BABB354BF05520 /* Logger.swift */; };
+		BA1994ADF9BF343ED69488B3 /* ClipboardItemTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 5EFA7E4ED6ED58EA419ABDB2 /* ClipboardItemTests.swift */; };
+		BF8D269D8CE27AA9E81ECD7A /* GRDB in Frameworks */ = {isa = PBXBuildFile; productRef = 3A091D0460F43BFF1EA334D4 /* GRDB */; };
+		C41A3D5527FC40DDDA4FBCB0 /* ClipboardMonitor.swift in Sources */ = {isa = PBXBuildFile; fileRef = 1AFDD346FE0D693CDCC57E43 /* ClipboardMonitor.swift */; };
+		DD4C230D71AEC6F2006AF27C /* SnippetPanel.swift in Sources */ = {isa = PBXBuildFile; fileRef = 090F09E23E0262E72CDFB97E /* SnippetPanel.swift */; };
+		DF78D862AF4D0FAAD538448E /* QuorkUITests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 25633D6DAB61C252EAA18B42 /* QuorkUITests.swift */; };
+		E04B2A80A46C935F19307390 /* PermissionsManager.swift in Sources */ = {isa = PBXBuildFile; fileRef = 2831DC54A022B2A22C5F44CF /* PermissionsManager.swift */; };
+		E295B1EAB5B7FB03AA137556 /* KeyboardShortcuts in Frameworks */ = {isa = PBXBuildFile; productRef = 602A1A546B4671C206153A93 /* KeyboardShortcuts */; };
+		EFFC9AAA03D55CCEE40D79BD /* ClipSnippet.swift in Sources */ = {isa = PBXBuildFile; fileRef = B5DFE3EEEE48B5FC26F85956 /* ClipSnippet.swift */; };
+		F4384A25BE84F05409D79AA1 /* ClipboardStore.swift in Sources */ = {isa = PBXBuildFile; fileRef = 4DFCCAD8D6DDFE39873803E0 /* ClipboardStore.swift */; };
 /* End PBXBuildFile section */
 
 /* Begin PBXContainerItemProxy section */
-		51B5EE70E59CB93CA2724E7B /* PBXContainerItemProxy */ = {
+		5746041857A07C83D1080392 /* PBXContainerItemProxy */ = {
 			isa = PBXContainerItemProxy;
 			containerPortal = 297DC53681229D1C5972D7DB /* Project object */;
 			proxyType = 1;
-			remoteGlobalIDString = 7D60F0953A513EEB2D3F60BC;
-			remoteInfo = MyClip;
+			remoteGlobalIDString = B49631185678B1F80B405ABD;
+			remoteInfo = Quork;
 		};
-		7FEE61032DB235862EBDFC7C /* PBXContainerItemProxy */ = {
+		DA82B9B57D3389FF51629478 /* PBXContainerItemProxy */ = {
 			isa = PBXContainerItemProxy;
 			containerPortal = 297DC53681229D1C5972D7DB /* Project object */;
 			proxyType = 1;
-			remoteGlobalIDString = 7D60F0953A513EEB2D3F60BC;
-			remoteInfo = MyClip;
+			remoteGlobalIDString = B49631185678B1F80B405ABD;
+			remoteInfo = Quork;
 		};
 /* End PBXContainerItemProxy section */
 
@@ -54,37 +54,37 @@
 		099D26B9372235D5FD0305A1 /* SearchBar.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SearchBar.swift; sourceTree = "<group>"; };
 		154161549C7EE9453B088D84 /* ClipboardItem.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ClipboardItem.swift; sourceTree = "<group>"; };
 		1AFDD346FE0D693CDCC57E43 /* ClipboardMonitor.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ClipboardMonitor.swift; sourceTree = "<group>"; };
+		25633D6DAB61C252EAA18B42 /* QuorkUITests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = QuorkUITests.swift; sourceTree = "<group>"; };
 		262E50D085BABB354BF05520 /* Logger.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Logger.swift; sourceTree = "<group>"; };
 		2831DC54A022B2A22C5F44CF /* PermissionsManager.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = PermissionsManager.swift; sourceTree = "<group>"; };
 		34745582203D925F940DE500 /* HistoryViewModel.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = HistoryViewModel.swift; sourceTree = "<group>"; };
-		357E53D3B46FD41B1CD21920 /* MyClip.app */ = {isa = PBXFileReference; explicitFileType = wrapper.application; includeInIndex = 0; path = MyClip.app; sourceTree = BUILT_PRODUCTS_DIR; };
 		35940D734A68CEE2C30494A5 /* HistoryListRow.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = HistoryListRow.swift; sourceTree = "<group>"; };
-		3D27D04DF717DA1A3D658144 /* MyClipUITests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = MyClipUITests.swift; sourceTree = "<group>"; };
 		3EEE9612400DA9F4F06637CC /* SnippetViewModel.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SnippetViewModel.swift; sourceTree = "<group>"; };
+		40D40C82462269B823DCB25B /* QuorkUITests.xctest */ = {isa = PBXFileReference; explicitFileType = wrapper.cfbundle; includeInIndex = 0; path = QuorkUITests.xctest; sourceTree = BUILT_PRODUCTS_DIR; };
 		4DFCCAD8D6DDFE39873803E0 /* ClipboardStore.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ClipboardStore.swift; sourceTree = "<group>"; };
 		51F326FC14358BDEB369A827 /* AppDelegate.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AppDelegate.swift; sourceTree = "<group>"; };
 		5EFA7E4ED6ED58EA419ABDB2 /* ClipboardItemTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ClipboardItemTests.swift; sourceTree = "<group>"; };
 		63AE9BD2232C433F6FEB781C /* MyClip.entitlements */ = {isa = PBXFileReference; lastKnownFileType = text.plist.entitlements; path = MyClip.entitlements; sourceTree = "<group>"; };
 		64AB631DA26E7316F978FC4E /* MyClipApp.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = MyClipApp.swift; sourceTree = "<group>"; };
 		6CD3BFF9F3829DB95E217860 /* Info.plist */ = {isa = PBXFileReference; lastKnownFileType = text.plist; path = Info.plist; sourceTree = "<group>"; };
+		A2C93D1AA1443238CA35B799 /* Quork.app */ = {isa = PBXFileReference; explicitFileType = wrapper.application; includeInIndex = 0; path = Quork.app; sourceTree = BUILT_PRODUCTS_DIR; };
 		B56C2A2CE9233063528E347F /* Assets.xcassets */ = {isa = PBXFileReference; lastKnownFileType = folder.assetcatalog; path = Assets.xcassets; sourceTree = "<group>"; };
 		B5DFE3EEEE48B5FC26F85956 /* ClipSnippet.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ClipSnippet.swift; sourceTree = "<group>"; };
+		BB858C73515666F0E01CD40D /* QuorkTests.xctest */ = {isa = PBXFileReference; explicitFileType = wrapper.cfbundle; includeInIndex = 0; path = QuorkTests.xctest; sourceTree = BUILT_PRODUCTS_DIR; };
 		BE7146785282D6CC44F7D74E /* HotkeyManager.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = HotkeyManager.swift; sourceTree = "<group>"; };
-		C347EA1BF4C6E909BEF596A1 /* MyClipUITests.xctest */ = {isa = PBXFileReference; explicitFileType = wrapper.cfbundle; includeInIndex = 0; path = MyClipUITests.xctest; sourceTree = BUILT_PRODUCTS_DIR; };
 		DA698C0C1F0A727894A1DA4D /* FinderCutManager.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = FinderCutManager.swift; sourceTree = "<group>"; };
 		E1DA6A88447750A3776213BB /* MainWindow.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = MainWindow.swift; sourceTree = "<group>"; };
-		E84189FB8623A1993B6E45C1 /* MyClipTests.xctest */ = {isa = PBXFileReference; explicitFileType = wrapper.cfbundle; includeInIndex = 0; path = MyClipTests.xctest; sourceTree = BUILT_PRODUCTS_DIR; };
 		EAF28FE2B4786B13906A2E5B /* Constants.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Constants.swift; sourceTree = "<group>"; };
 		F8BA6E1EC62A811AE16859FA /* ClipboardItemType.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ClipboardItemType.swift; sourceTree = "<group>"; };
 /* End PBXFileReference section */
 
 /* Begin PBXFrameworksBuildPhase section */
-		7F6FBFCA547833AB07FE819E /* Frameworks */ = {
+		0D6DD6B3526414E07A2407B1 /* Frameworks */ = {
 			isa = PBXFrameworksBuildPhase;
 			buildActionMask = 2147483647;
 			files = (
-				64B50CEF8586DF62220C71A8 /* GRDB in Frameworks */,
-				B537DCA7BD2AC57378F44909 /* KeyboardShortcuts in Frameworks */,
+				BF8D269D8CE27AA9E81ECD7A /* GRDB in Frameworks */,
+				E295B1EAB5B7FB03AA137556 /* KeyboardShortcuts in Frameworks */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};
@@ -94,9 +94,9 @@
 		085E8DB34615E90BEC68D556 /* Products */ = {
 			isa = PBXGroup;
 			children = (
-				357E53D3B46FD41B1CD21920 /* MyClip.app */,
-				E84189FB8623A1993B6E45C1 /* MyClipTests.xctest */,
-				C347EA1BF4C6E909BEF596A1 /* MyClipUITests.xctest */,
+				A2C93D1AA1443238CA35B799 /* Quork.app */,
+				BB858C73515666F0E01CD40D /* QuorkTests.xctest */,
+				40D40C82462269B823DCB25B /* QuorkUITests.xctest */,
 			);
 			name = Products;
 			sourceTree = "<group>";
@@ -177,7 +177,7 @@
 		96BE92D44D4AF03B540CA73A /* MyClipUITests */ = {
 			isa = PBXGroup;
 			children = (
-				3D27D04DF717DA1A3D658144 /* MyClipUITests.swift */,
+				25633D6DAB61C252EAA18B42 /* QuorkUITests.swift */,
 			);
 			path = MyClipUITests;
 			sourceTree = "<group>";
@@ -222,61 +222,61 @@
 /* End PBXGroup section */
 
 /* Begin PBXNativeTarget section */
-		22A59D58FEC93B96416F3A2F /* MyClipTests */ = {
+		7D3663FEEF24C3A25D6FD2A6 /* QuorkTests */ = {
 			isa = PBXNativeTarget;
-			buildConfigurationList = E955442BFC3D0E5861154CA9 /* Build configuration list for PBXNativeTarget "MyClipTests" */;
+			buildConfigurationList = 9AD2EC576C26512F46D3DD49 /* Build configuration list for PBXNativeTarget "QuorkTests" */;
 			buildPhases = (
-				B9AD486F995EDB3B33559BBE /* Sources */,
+				663A5ECBB11D68A73E40D09A /* Sources */,
 			);
 			buildRules = (
 			);
 			dependencies = (
-				BD2133C911F31B5E2F573BC2 /* PBXTargetDependency */,
+				D7E739F7F56FAB39ED8BA01A /* PBXTargetDependency */,
 			);
-			name = MyClipTests;
+			name = QuorkTests;
 			packageProductDependencies = (
 			);
-			productName = MyClipTests;
-			productReference = E84189FB8623A1993B6E45C1 /* MyClipTests.xctest */;
+			productName = QuorkTests;
+			productReference = BB858C73515666F0E01CD40D /* QuorkTests.xctest */;
 			productType = "com.apple.product-type.bundle.unit-test";
 		};
-		7D60F0953A513EEB2D3F60BC /* MyClip */ = {
+		B49631185678B1F80B405ABD /* Quork */ = {
 			isa = PBXNativeTarget;
-			buildConfigurationList = 77F1135F8BF1D64CC7BC2D91 /* Build configuration list for PBXNativeTarget "MyClip" */;
+			buildConfigurationList = AE1DF5BFF59059CB923648C3 /* Build configuration list for PBXNativeTarget "Quork" */;
 			buildPhases = (
-				F57F8470AAFF38D0695F53CF /* Sources */,
-				A47E82572115426CC3E4E555 /* Resources */,
-				7F6FBFCA547833AB07FE819E /* Frameworks */,
+				D94A899A937B15FFE6F0EB65 /* Sources */,
+				2ACCA122681A12E486E1B589 /* Resources */,
+				0D6DD6B3526414E07A2407B1 /* Frameworks */,
 			);
 			buildRules = (
 			);
 			dependencies = (
 			);
-			name = MyClip;
+			name = Quork;
 			packageProductDependencies = (
-				C9C047C2EF84851DF58F08AA /* GRDB */,
-				4D7768ECAA93FE01D240A314 /* KeyboardShortcuts */,
+				3A091D0460F43BFF1EA334D4 /* GRDB */,
+				602A1A546B4671C206153A93 /* KeyboardShortcuts */,
 			);
-			productName = MyClip;
-			productReference = 357E53D3B46FD41B1CD21920 /* MyClip.app */;
+			productName = Quork;
+			productReference = A2C93D1AA1443238CA35B799 /* Quork.app */;
 			productType = "com.apple.product-type.application";
 		};
-		F647FA1BCDB2EC5827C3F002 /* MyClipUITests */ = {
+		BE5F96999F19C59C3A535E4D /* QuorkUITests */ = {
 			isa = PBXNativeTarget;
-			buildConfigurationList = CBEAD682A3D35C79E41FE017 /* Build configuration list for PBXNativeTarget "MyClipUITests" */;
+			buildConfigurationList = F44391D35548FA489A733296 /* Build configuration list for PBXNativeTarget "QuorkUITests" */;
 			buildPhases = (
-				D1A8D34EFF15FC78E3B30BD7 /* Sources */,
+				4E0D7972481D760925364E24 /* Sources */,
 			);
 			buildRules = (
 			);
 			dependencies = (
-				D400AEAD8C70555F53380273 /* PBXTargetDependency */,
+				7D4067FCA5B0B6D14D19CD49 /* PBXTargetDependency */,
 			);
-			name = MyClipUITests;
+			name = QuorkUITests;
 			packageProductDependencies = (
 			);
-			productName = MyClipUITests;
-			productReference = C347EA1BF4C6E909BEF596A1 /* MyClipUITests.xctest */;
+			productName = QuorkUITests;
+			productReference = 40D40C82462269B823DCB25B /* QuorkUITests.xctest */;
 			productType = "com.apple.product-type.bundle.ui-testing";
 		};
 /* End PBXNativeTarget section */
@@ -288,18 +288,18 @@
 				BuildIndependentTargetsInParallel = YES;
 				LastUpgradeCheck = 1430;
 				TargetAttributes = {
-					22A59D58FEC93B96416F3A2F = {
+					7D3663FEEF24C3A25D6FD2A6 = {
 						DevelopmentTeam = "";
 						ProvisioningStyle = Automatic;
 					};
-					7D60F0953A513EEB2D3F60BC = {
+					B49631185678B1F80B405ABD = {
 						DevelopmentTeam = "";
 						ProvisioningStyle = Automatic;
 					};
-					F647FA1BCDB2EC5827C3F002 = {
+					BE5F96999F19C59C3A535E4D = {
 						DevelopmentTeam = "";
 						ProvisioningStyle = Automatic;
-						TestTargetID = 7D60F0953A513EEB2D3F60BC;
+						TestTargetID = B49631185678B1F80B405ABD;
 					};
 				};
 			};
@@ -321,82 +321,101 @@
 			projectDirPath = "";
 			projectRoot = "";
 			targets = (
-				7D60F0953A513EEB2D3F60BC /* MyClip */,
-				22A59D58FEC93B96416F3A2F /* MyClipTests */,
-				F647FA1BCDB2EC5827C3F002 /* MyClipUITests */,
+				B49631185678B1F80B405ABD /* Quork */,
+				7D3663FEEF24C3A25D6FD2A6 /* QuorkTests */,
+				BE5F96999F19C59C3A535E4D /* QuorkUITests */,
 			);
 		};
 /* End PBXProject section */
 
 /* Begin PBXResourcesBuildPhase section */
-		A47E82572115426CC3E4E555 /* Resources */ = {
+		2ACCA122681A12E486E1B589 /* Resources */ = {
 			isa = PBXResourcesBuildPhase;
 			buildActionMask = 2147483647;
 			files = (
-				119BDFE169B7BE88F6237E02 /* Assets.xcassets in Resources */,
+				220A44E2745C5EECCB722CB9 /* Assets.xcassets in Resources */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};
 /* End PBXResourcesBuildPhase section */
 
 /* Begin PBXSourcesBuildPhase section */
-		B9AD486F995EDB3B33559BBE /* Sources */ = {
+		4E0D7972481D760925364E24 /* Sources */ = {
 			isa = PBXSourcesBuildPhase;
 			buildActionMask = 2147483647;
 			files = (
-				913F8B120109CD08F28BB076 /* ClipboardItemTests.swift in Sources */,
+				DF78D862AF4D0FAAD538448E /* QuorkUITests.swift in Sources */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};
-		D1A8D34EFF15FC78E3B30BD7 /* Sources */ = {
+		663A5ECBB11D68A73E40D09A /* Sources */ = {
 			isa = PBXSourcesBuildPhase;
 			buildActionMask = 2147483647;
 			files = (
-				2CABC2DE3681628D634B9378 /* MyClipUITests.swift in Sources */,
+				BA1994ADF9BF343ED69488B3 /* ClipboardItemTests.swift in Sources */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};
-		F57F8470AAFF38D0695F53CF /* Sources */ = {
+		D94A899A937B15FFE6F0EB65 /* Sources */ = {
 			isa = PBXSourcesBuildPhase;
 			buildActionMask = 2147483647;
 			files = (
-				2F7A43FA8C9B55F5FB7DA89D /* AppDelegate.swift in Sources */,
-				E596CA4A07F87825B607CBBF /* ClipSnippet.swift in Sources */,
-				5DB7FBEB0900558C803058E4 /* ClipboardItem.swift in Sources */,
-				F7DC84102475F41545DE19E0 /* ClipboardItemType.swift in Sources */,
-				8982E5BA16506DAC4CF5C901 /* ClipboardMonitor.swift in Sources */,
-				3D25F838AE33919BD32E9457 /* ClipboardStore.swift in Sources */,
-				93673F5DEF059719BBFCB922 /* Constants.swift in Sources */,
-				E2380C4EEC9BF1860A4966A3 /* FinderCutManager.swift in Sources */,
-				23263948E0447A7579BF6FA5 /* HistoryListRow.swift in Sources */,
-				730896816EEDFCD9D630E5DE /* HistoryViewModel.swift in Sources */,
-				B5A0399B46B979ABEE1FBE38 /* HotkeyManager.swift in Sources */,
-				30AEB5F362A34695F6B3A5D9 /* Logger.swift in Sources */,
-				7582A73B1B0FADCA7DD210FE /* MainWindow.swift in Sources */,
-				FD08315AB518ADF1981415A3 /* MyClipApp.swift in Sources */,
-				5B9F74744B2467261CB0CD7E /* PermissionsManager.swift in Sources */,
-				C3A3A5D6EEC2F3265016A576 /* SearchBar.swift in Sources */,
-				7233660291E7A59600A1320D /* SnippetPanel.swift in Sources */,
-				2A7BAD1BB0433144506448DC /* SnippetViewModel.swift in Sources */,
+				8ACDA7DD9A04C53800FE67C2 /* AppDelegate.swift in Sources */,
+				EFFC9AAA03D55CCEE40D79BD /* ClipSnippet.swift in Sources */,
+				9583FBF3FFF958B9E5DEC729 /* ClipboardItem.swift in Sources */,
+				A8830252B663172911BA2A6B /* ClipboardItemType.swift in Sources */,
+				C41A3D5527FC40DDDA4FBCB0 /* ClipboardMonitor.swift in Sources */,
+				F4384A25BE84F05409D79AA1 /* ClipboardStore.swift in Sources */,
+				9F30C5F3933FFD0B4838CCD7 /* Constants.swift in Sources */,
+				9DD59BC67F9FB9F3EE89B348 /* FinderCutManager.swift in Sources */,
+				38F6F0A49EDB88461B12612B /* HistoryListRow.swift in Sources */,
+				4A4962801B345393A68B61C7 /* HistoryViewModel.swift in Sources */,
+				B10E364C1EF616058DD3DB58 /* HotkeyManager.swift in Sources */,
+				B430B91F757E4C2EC97748BC /* Logger.swift in Sources */,
+				004AEE871FDFA0101268807F /* MainWindow.swift in Sources */,
+				4795A0393FDFE2081CBD62BE /* MyClipApp.swift in Sources */,
+				E04B2A80A46C935F19307390 /* PermissionsManager.swift in Sources */,
+				87789B1592D75F2102FB8C8C /* SearchBar.swift in Sources */,
+				DD4C230D71AEC6F2006AF27C /* SnippetPanel.swift in Sources */,
+				4609F1B5B3975C6FFCDD8501 /* SnippetViewModel.swift in Sources */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};
 /* End PBXSourcesBuildPhase section */
 
 /* Begin PBXTargetDependency section */
-		BD2133C911F31B5E2F573BC2 /* PBXTargetDependency */ = {
+		7D4067FCA5B0B6D14D19CD49 /* PBXTargetDependency */ = {
 			isa = PBXTargetDependency;
-			target = 7D60F0953A513EEB2D3F60BC /* MyClip */;
-			targetProxy = 7FEE61032DB235862EBDFC7C /* PBXContainerItemProxy */;
+			target = B49631185678B1F80B405ABD /* Quork */;
+			targetProxy = 5746041857A07C83D1080392 /* PBXContainerItemProxy */;
 		};
-		D400AEAD8C70555F53380273 /* PBXTargetDependency */ = {
+		D7E739F7F56FAB39ED8BA01A /* PBXTargetDependency */ = {
 			isa = PBXTargetDependency;
-			target = 7D60F0953A513EEB2D3F60BC /* MyClip */;
-			targetProxy = 51B5EE70E59CB93CA2724E7B /* PBXContainerItemProxy */;
+			target = B49631185678B1F80B405ABD /* Quork */;
+			targetProxy = DA82B9B57D3389FF51629478 /* PBXContainerItemProxy */;
 		};
 /* End PBXTargetDependency section */
 
 /* Begin XCBuildConfiguration section */
+		15B62740E65FB27D0E43BE8D /* Debug */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				ASSETCATALOG_COMPILER_APPICON_NAME = AppIcon;
+				CODE_SIGN_ENTITLEMENTS = MyClip/Resources/MyClip.entitlements;
+				COMBINE_HIDPI_IMAGES = YES;
+				ENABLE_PREVIEWS = YES;
+				INFOPLIST_FILE = MyClip/Resources/Info.plist;
+				INFOPLIST_KEY_NSHumanReadableCopyright = "";
+				LD_RUNPATH_SEARCH_PATHS = (
+					"$(inherited)",
+					"@executable_path/../Frameworks",
+				);
+				PRODUCT_BUNDLE_IDENTIFIER = com.quork.app;
+				PRODUCT_NAME = Quork;
+				SDKROOT = macosx;
+			};
+			name = Debug;
+		};
 		462FEA5000E729CEDA3F5EC3 /* Debug */ = {
 			isa = XCBuildConfiguration;
 			buildSettings = {
@@ -466,23 +485,7 @@
 			};
 			name = Debug;
 		};
-		4B28ED796010C476E3C5DE69 /* Release */ = {
-			isa = XCBuildConfiguration;
-			buildSettings = {
-				BUNDLE_LOADER = "$(TEST_HOST)";
-				COMBINE_HIDPI_IMAGES = YES;
-				LD_RUNPATH_SEARCH_PATHS = (
-					"$(inherited)",
-					"@executable_path/Frameworks",
-					"@loader_path/Frameworks",
-				);
-				PRODUCT_BUNDLE_IDENTIFIER = com.myclip.uitests;
-				SDKROOT = macosx;
-				TEST_TARGET_NAME = MyClip;
-			};
-			name = Release;
-		};
-		56E0635FE47678D20D31AC4E /* Debug */ = {
+		4B539AF9B7D7849A73F8C630 /* Release */ = {
 			isa = XCBuildConfiguration;
 			buildSettings = {
 				ASSETCATALOG_COMPILER_APPICON_NAME = AppIcon;
@@ -495,48 +498,13 @@
 					"$(inherited)",
 					"@executable_path/../Frameworks",
 				);
-				PRODUCT_BUNDLE_IDENTIFIER = com.myclip.app;
-				PRODUCT_NAME = MyClip;
-				SDKROOT = macosx;
-			};
-			name = Debug;
-		};
-		5825F927214D3A8A0CC68E72 /* Debug */ = {
-			isa = XCBuildConfiguration;
-			buildSettings = {
-				BUNDLE_LOADER = "$(TEST_HOST)";
-				COMBINE_HIDPI_IMAGES = YES;
-				LD_RUNPATH_SEARCH_PATHS = (
-					"$(inherited)",
-					"@executable_path/Frameworks",
-					"@loader_path/Frameworks",
-				);
-				PRODUCT_BUNDLE_IDENTIFIER = com.myclip.uitests;
-				SDKROOT = macosx;
-				TEST_TARGET_NAME = MyClip;
-			};
-			name = Debug;
-		};
-		6C365F8F3C0AA46D26B5D9B5 /* Release */ = {
-			isa = XCBuildConfiguration;
-			buildSettings = {
-				ASSETCATALOG_COMPILER_APPICON_NAME = AppIcon;
-				CODE_SIGN_ENTITLEMENTS = MyClip/Resources/MyClip.entitlements;
-				COMBINE_HIDPI_IMAGES = YES;
-				ENABLE_PREVIEWS = YES;
-				INFOPLIST_FILE = MyClip/Resources/Info.plist;
-				INFOPLIST_KEY_NSHumanReadableCopyright = "";
-				LD_RUNPATH_SEARCH_PATHS = (
-					"$(inherited)",
-					"@executable_path/../Frameworks",
-				);
-				PRODUCT_BUNDLE_IDENTIFIER = com.myclip.app;
-				PRODUCT_NAME = MyClip;
+				PRODUCT_BUNDLE_IDENTIFIER = com.quork.app;
+				PRODUCT_NAME = Quork;
 				SDKROOT = macosx;
 			};
 			name = Release;
 		};
-		9384A26780E2631B225E1DE5 /* Debug */ = {
+		6A7168AC2FB278267D4C8BBE /* Release */ = {
 			isa = XCBuildConfiguration;
 			buildSettings = {
 				BUNDLE_LOADER = "$(TEST_HOST)";
@@ -546,11 +514,27 @@
 					"@executable_path/../Frameworks",
 					"@loader_path/../Frameworks",
 				);
-				PRODUCT_BUNDLE_IDENTIFIER = com.myclip.tests;
+				PRODUCT_BUNDLE_IDENTIFIER = com.quork.tests;
 				SDKROOT = macosx;
-				TEST_HOST = "$(BUILT_PRODUCTS_DIR)/MyClip.app/Contents/MacOS/MyClip";
+				TEST_HOST = "$(BUILT_PRODUCTS_DIR)/Quork.app/Contents/MacOS/Quork";
 			};
-			name = Debug;
+			name = Release;
+		};
+		9CECDF8F3E06DBEB29710B70 /* Release */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				BUNDLE_LOADER = "$(TEST_HOST)";
+				COMBINE_HIDPI_IMAGES = YES;
+				LD_RUNPATH_SEARCH_PATHS = (
+					"$(inherited)",
+					"@executable_path/Frameworks",
+					"@loader_path/Frameworks",
+				);
+				PRODUCT_BUNDLE_IDENTIFIER = com.quork.uitests;
+				SDKROOT = macosx;
+				TEST_TARGET_NAME = Quork;
+			};
+			name = Release;
 		};
 		C92D5B1E6461DDD5E7648348 /* Release */ = {
 			isa = XCBuildConfiguration;
@@ -614,7 +598,23 @@
 			};
 			name = Release;
 		};
-		E662224FF9D4260A1077A5EE /* Release */ = {
+		CF921E424A697DED5A6E1EE2 /* Debug */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				BUNDLE_LOADER = "$(TEST_HOST)";
+				COMBINE_HIDPI_IMAGES = YES;
+				LD_RUNPATH_SEARCH_PATHS = (
+					"$(inherited)",
+					"@executable_path/Frameworks",
+					"@loader_path/Frameworks",
+				);
+				PRODUCT_BUNDLE_IDENTIFIER = com.quork.uitests;
+				SDKROOT = macosx;
+				TEST_TARGET_NAME = Quork;
+			};
+			name = Debug;
+		};
+		D423CE9F1965562DC82FAD24 /* Debug */ = {
 			isa = XCBuildConfiguration;
 			buildSettings = {
 				BUNDLE_LOADER = "$(TEST_HOST)";
@@ -624,11 +624,11 @@
 					"@executable_path/../Frameworks",
 					"@loader_path/../Frameworks",
 				);
-				PRODUCT_BUNDLE_IDENTIFIER = com.myclip.tests;
+				PRODUCT_BUNDLE_IDENTIFIER = com.quork.tests;
 				SDKROOT = macosx;
-				TEST_HOST = "$(BUILT_PRODUCTS_DIR)/MyClip.app/Contents/MacOS/MyClip";
+				TEST_HOST = "$(BUILT_PRODUCTS_DIR)/Quork.app/Contents/MacOS/Quork";
 			};
-			name = Release;
+			name = Debug;
 		};
 /* End XCBuildConfiguration section */
 
@@ -642,29 +642,29 @@
 			defaultConfigurationIsVisible = 0;
 			defaultConfigurationName = Debug;
 		};
-		77F1135F8BF1D64CC7BC2D91 /* Build configuration list for PBXNativeTarget "MyClip" */ = {
+		9AD2EC576C26512F46D3DD49 /* Build configuration list for PBXNativeTarget "QuorkTests" */ = {
 			isa = XCConfigurationList;
 			buildConfigurations = (
-				56E0635FE47678D20D31AC4E /* Debug */,
-				6C365F8F3C0AA46D26B5D9B5 /* Release */,
+				D423CE9F1965562DC82FAD24 /* Debug */,
+				6A7168AC2FB278267D4C8BBE /* Release */,
 			);
 			defaultConfigurationIsVisible = 0;
 			defaultConfigurationName = Debug;
 		};
-		CBEAD682A3D35C79E41FE017 /* Build configuration list for PBXNativeTarget "MyClipUITests" */ = {
+		AE1DF5BFF59059CB923648C3 /* Build configuration list for PBXNativeTarget "Quork" */ = {
 			isa = XCConfigurationList;
 			buildConfigurations = (
-				5825F927214D3A8A0CC68E72 /* Debug */,
-				4B28ED796010C476E3C5DE69 /* Release */,
+				15B62740E65FB27D0E43BE8D /* Debug */,
+				4B539AF9B7D7849A73F8C630 /* Release */,
 			);
 			defaultConfigurationIsVisible = 0;
 			defaultConfigurationName = Debug;
 		};
-		E955442BFC3D0E5861154CA9 /* Build configuration list for PBXNativeTarget "MyClipTests" */ = {
+		F44391D35548FA489A733296 /* Build configuration list for PBXNativeTarget "QuorkUITests" */ = {
 			isa = XCConfigurationList;
 			buildConfigurations = (
-				9384A26780E2631B225E1DE5 /* Debug */,
-				E662224FF9D4260A1077A5EE /* Release */,
+				CF921E424A697DED5A6E1EE2 /* Debug */,
+				9CECDF8F3E06DBEB29710B70 /* Release */,
 			);
 			defaultConfigurationIsVisible = 0;
 			defaultConfigurationName = Debug;
@@ -691,15 +691,15 @@
 /* End XCRemoteSwiftPackageReference section */
 
 /* Begin XCSwiftPackageProductDependency section */
-		4D7768ECAA93FE01D240A314 /* KeyboardShortcuts */ = {
-			isa = XCSwiftPackageProductDependency;
-			package = EDF02D090CB92E1ECB06CA22 /* XCRemoteSwiftPackageReference "KeyboardShortcuts" */;
-			productName = KeyboardShortcuts;
-		};
-		C9C047C2EF84851DF58F08AA /* GRDB */ = {
+		3A091D0460F43BFF1EA334D4 /* GRDB */ = {
 			isa = XCSwiftPackageProductDependency;
 			package = 4D2695A435ABB18CD72958EC /* XCRemoteSwiftPackageReference "GRDB.swift" */;
 			productName = GRDB;
+		};
+		602A1A546B4671C206153A93 /* KeyboardShortcuts */ = {
+			isa = XCSwiftPackageProductDependency;
+			package = EDF02D090CB92E1ECB06CA22 /* XCRemoteSwiftPackageReference "KeyboardShortcuts" */;
+			productName = KeyboardShortcuts;
 		};
 /* End XCSwiftPackageProductDependency section */
 	};

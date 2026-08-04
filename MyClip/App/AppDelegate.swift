@@ -89,7 +89,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate {
 
         historyVM.loadAll()
 
-        AppLog.app.info("MyClip 启动完成")
+        AppLog.app.info("Quork 启动完成")
     }
 
     func applicationWillTerminate(_ notification: Notification) {
@@ -105,17 +105,17 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate {
         if let button = statusItem.button {
             button.image = NSImage(
                 systemSymbolName: "doc.on.clipboard",
-                accessibilityDescription: "MyClip"
+                accessibilityDescription: "Quork"
             )
             button.image?.isTemplate = true
         }
 
         let menu = NSMenu()
-        menu.addItem(withTitle: "打开 MyClip", action: #selector(togglePanel), keyEquivalent: "")
+        menu.addItem(withTitle: "打开 Quork", action: #selector(togglePanel), keyEquivalent: "")
         menu.addItem(.separator())
         menu.addItem(withTitle: "设置…", action: #selector(openSettings), keyEquivalent: ",")
         menu.addItem(.separator())
-        menu.addItem(withTitle: "退出 MyClip", action: #selector(NSApplication.terminate(_:)), keyEquivalent: "q")
+        menu.addItem(withTitle: "退出 Quork", action: #selector(NSApplication.terminate(_:)), keyEquivalent: "q")
         statusItem.menu = menu
     }
 
@@ -144,7 +144,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate {
             backing: .buffered,
             defer: false
         )
-        window.title = "MyClip 设置"
+        window.title = "Quork 设置"
         window.titlebarAppearsTransparent = false
         window.contentView = hostingView
         window.center()
@@ -283,7 +283,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate {
 
     func hidePanel() {
         panel.orderOut(nil)
-        // 强制让 MyClip 不再 active，把焦点交还给呼出前的 App
+        // 强制让 Quork 不再 active，把焦点交还给呼出前的 App
         NSApp.deactivate()
         activatePreviousApp()
     }
@@ -322,7 +322,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate {
         let trusted = AXIsProcessTrusted()
         AppLog.app.debug("辅助功能权限: \(trusted ? "已授权" : "未授权")")
         guard trusted else {
-            AppLog.app.error("缺少辅助功能权限，无法模拟按键。请在系统设置中授权 MyClip")
+            AppLog.app.error("缺少辅助功能权限，无法模拟按键。请在系统设置中授权 Quork")
             return
         }
 

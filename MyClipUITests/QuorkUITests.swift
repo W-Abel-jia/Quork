@@ -1,6 +1,6 @@
 import XCTest
 
-final class MyClipUITests: XCTestCase {
+final class QuorkUITests: XCTestCase {
 
     func testAppLaunches() throws {
         let app = XCUIApplication()

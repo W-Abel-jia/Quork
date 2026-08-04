@@ -1,0 +1,47 @@
+#!/bin/bash
+# Quork 打包脚本：Release 构建 + ad-hoc 签名 + 生成 DMG
+set -e
+
+set -x
+echo "==> 1. Release 构建"
+xcodebuild -project MyClip.xcodeproj -scheme Quork \
+  -configuration Release \
+  -destination 'platform=macOS' \
+  CODE_SIGN_IDENTITY="-" \
+  CODE_SIGNING_REQUIRED=NO \
+  build 2>&1 | tail -10
+
+# 定位 Built app（DerivedData 名可能跟 target 名不同步，用 find 兜底）
+APP_PATH=$(find ~/Library/Developer/Xcode/DerivedData -maxdepth 5 -name "Quork.app" -path "*/Release/*" 2>/dev/null | head -1)
+if [ -z "$APP_PATH" ]; then
+  echo "❌ 找不到 Release 构建的 Quork.app"
+  exit 1
+fi
+
+if [ -d "$APP_PATH" ]; then
+  echo "✅ 构建完成: $APP_PATH"
+fi
+echo
+
+echo "==> 2. 复制到 dist/"
+DIST_DIR="dist"
+mkdir -p "$DIST_DIR"
+rm -rf "$DIST_DIR/Quork.app"
+cp -R "$APP_PATH" "$DIST_DIR/"
+APP="$DIST_DIR/Quork.app"
+
+echo "==> 3. ad-hoc 签名"
+codesign --force --deep --sign - "$APP"
+
+echo "==> 4. 验证签名"
+codesign --verify --verbose=4 "$APP" 2>&1 | tail -10
+
+echo "==> 5. 生成 DMG"
+DMG="$DIST_DIR/Quork-0.1.0.dmg"
+rm -f "$DMG"
+hdiutil create -volname "Quork" -srcfolder "$DIST_DIR/Quork.app" \
+  -ov -format UDZO "$DMG"
+
+echo "==> 6. 完成"
+ls -lh "$DMG"
+echo "DMG 位置: $(pwd)/$DMG"
