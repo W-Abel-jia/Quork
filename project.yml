@@ -44,6 +44,7 @@ targets:
         LSApplicationCategoryType: public.app-category.productivity
         NSHumanReadableCopyright: ""
         NSPrincipalClass: NSApplication
+        NSAppleEventsUsageDescription: "MyClip 需要控制 Finder 以实现文件剪切粘贴功能"
     settings:
       base:
         PRODUCT_BUNDLE_IDENTIFIER: com.myclip.app

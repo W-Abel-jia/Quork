@@ -26,6 +26,7 @@
 		B537DCA7BD2AC57378F44909 /* KeyboardShortcuts in Frameworks */ = {isa = PBXBuildFile; productRef = 4D7768ECAA93FE01D240A314 /* KeyboardShortcuts */; };
 		B5A0399B46B979ABEE1FBE38 /* HotkeyManager.swift in Sources */ = {isa = PBXBuildFile; fileRef = BE7146785282D6CC44F7D74E /* HotkeyManager.swift */; };
 		C3A3A5D6EEC2F3265016A576 /* SearchBar.swift in Sources */ = {isa = PBXBuildFile; fileRef = 099D26B9372235D5FD0305A1 /* SearchBar.swift */; };
+		E2380C4EEC9BF1860A4966A3 /* FinderCutManager.swift in Sources */ = {isa = PBXBuildFile; fileRef = DA698C0C1F0A727894A1DA4D /* FinderCutManager.swift */; };
 		E596CA4A07F87825B607CBBF /* ClipSnippet.swift in Sources */ = {isa = PBXBuildFile; fileRef = B5DFE3EEEE48B5FC26F85956 /* ClipSnippet.swift */; };
 		F7DC84102475F41545DE19E0 /* ClipboardItemType.swift in Sources */ = {isa = PBXBuildFile; fileRef = F8BA6E1EC62A811AE16859FA /* ClipboardItemType.swift */; };
 		FD08315AB518ADF1981415A3 /* MyClipApp.swift in Sources */ = {isa = PBXBuildFile; fileRef = 64AB631DA26E7316F978FC4E /* MyClipApp.swift */; };
@@ -70,6 +71,7 @@
 		B5DFE3EEEE48B5FC26F85956 /* ClipSnippet.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ClipSnippet.swift; sourceTree = "<group>"; };
 		BE7146785282D6CC44F7D74E /* HotkeyManager.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = HotkeyManager.swift; sourceTree = "<group>"; };
 		C347EA1BF4C6E909BEF596A1 /* MyClipUITests.xctest */ = {isa = PBXFileReference; explicitFileType = wrapper.cfbundle; includeInIndex = 0; path = MyClipUITests.xctest; sourceTree = BUILT_PRODUCTS_DIR; };
+		DA698C0C1F0A727894A1DA4D /* FinderCutManager.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = FinderCutManager.swift; sourceTree = "<group>"; };
 		E1DA6A88447750A3776213BB /* MainWindow.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = MainWindow.swift; sourceTree = "<group>"; };
 		E84189FB8623A1993B6E45C1 /* MyClipTests.xctest */ = {isa = PBXFileReference; explicitFileType = wrapper.cfbundle; includeInIndex = 0; path = MyClipTests.xctest; sourceTree = BUILT_PRODUCTS_DIR; };
 		EAF28FE2B4786B13906A2E5B /* Constants.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Constants.swift; sourceTree = "<group>"; };
@@ -104,6 +106,7 @@
 			children = (
 				1AFDD346FE0D693CDCC57E43 /* ClipboardMonitor.swift */,
 				4DFCCAD8D6DDFE39873803E0 /* ClipboardStore.swift */,
+				DA698C0C1F0A727894A1DA4D /* FinderCutManager.swift */,
 				BE7146785282D6CC44F7D74E /* HotkeyManager.swift */,
 				2831DC54A022B2A22C5F44CF /* PermissionsManager.swift */,
 			);
@@ -364,6 +367,7 @@
 				8982E5BA16506DAC4CF5C901 /* ClipboardMonitor.swift in Sources */,
 				3D25F838AE33919BD32E9457 /* ClipboardStore.swift in Sources */,
 				93673F5DEF059719BBFCB922 /* Constants.swift in Sources */,
+				E2380C4EEC9BF1860A4966A3 /* FinderCutManager.swift in Sources */,
 				23263948E0447A7579BF6FA5 /* HistoryListRow.swift in Sources */,
 				730896816EEDFCD9D630E5DE /* HistoryViewModel.swift in Sources */,
 				B5A0399B46B979ABEE1FBE38 /* HotkeyManager.swift in Sources */,

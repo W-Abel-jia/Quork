@@ -20,6 +20,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate {
     private(set) var hotkeyManager: HotkeyManager!
     private(set) var historyVM: HistoryViewModel!
     private(set) var snippetVM: SnippetViewModel!
+    private(set) var finderCut: FinderCutManager!
 
     // MARK: - UI 组件
 
@@ -47,6 +48,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate {
         historyVM = HistoryViewModel(store: store, monitor: monitor)
         snippetVM = SnippetViewModel(store: store)
         hotkeyManager = HotkeyManager()
+        finderCut = FinderCutManager()
         permissions.refresh()
 
         // 启动时按设置清理过期记录
@@ -57,6 +59,9 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate {
         setupSnippetPanel()
         setupHotkey()
         startMonitoring()
+        // 启动 Finder 剪切接管（需要 Accessibility 权限）
+        // 权限可能尚未授予，监听权限变化自动启动
+        startFinderCutWhenPermitted()
 
         // 右键"复制"：仅隐藏面板，回切焦点
         historyVM.onItemCopied = { [weak self] in
@@ -406,5 +411,35 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate {
         monitor.start()
         permissions.startMonitoring()
         // 不自动弹系统授权框，由 MainWindow banner 引导用户主动点击
+    }
+
+    /// 权限拿到后自动启动 FinderCut
+    private var finderCutRetryTimer: Timer?
+
+    private func startFinderCutWhenPermitted() {
+        if finderCut.isRunning { return }
+        if AXIsProcessTrusted() {
+            finderCut.start()
+            finderCutRetryTimer?.invalidate()
+            finderCutRetryTimer = nil
+            return
+        }
+
+        // 首次启动时主动弹一次系统授权引导（不会重复弹）
+        let options: NSDictionary = [kAXTrustedCheckOptionPrompt.takeUnretainedValue() as String: true]
+        _ = AXIsProcessTrustedWithOptions(options)
+
+        // 轮询，每 3 秒检查一次，拿到权限就启动
+        if finderCutRetryTimer == nil {
+            finderCutRetryTimer = Timer.scheduledTimer(withTimeInterval: 3.0, repeats: true) { [weak self] _ in
+                guard let self else { return }
+                if AXIsProcessTrusted() {
+                    self.finderCut.start()
+                    self.finderCutRetryTimer?.invalidate()
+                    self.finderCutRetryTimer = nil
+                    AppLog.app.info("FinderCut 已在权限授予后自动启动")
+                }
+            }
+        }
     }
 }
