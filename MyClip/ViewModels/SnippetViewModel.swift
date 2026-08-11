@@ -24,7 +24,10 @@ final class SnippetViewModel: ObservableObject {
     }
 
     func loadAll() {
-        Task {
+        // detached：普通 Task 会继承 @MainActor，GRDB 查询会同步跑主线程
+        let store = self.store
+        Task.detached(priority: .userInitiated) { [weak self] in
+            guard let self else { return }
             do {
                 let result = try store.loadSnippets()
                 await MainActor.run { self.snippets = result }
@@ -48,7 +51,9 @@ final class SnippetViewModel: ObservableObject {
 
     func add(title: String, content: String, category: String? = nil) {
         let snippet = ClipSnippet(title: title, content: content, category: category)
-        Task {
+        let store = self.store
+        Task.detached(priority: .userInitiated) { [weak self] in
+            guard let self else { return }
             do {
                 try store.saveSnippet(snippet)
                 await MainActor.run { self.loadAll() }
@@ -59,7 +64,9 @@ final class SnippetViewModel: ObservableObject {
     }
 
     func delete(_ snippet: ClipSnippet) {
-        Task {
+        let store = self.store
+        Task.detached(priority: .userInitiated) { [weak self] in
+            guard let self else { return }
             do {
                 try store.deleteSnippet(id: snippet.id)
                 await MainActor.run {

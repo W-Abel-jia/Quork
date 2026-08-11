@@ -28,6 +28,10 @@ final class HistoryViewModel: ObservableObject {
     private weak var monitor: ClipboardMonitor?
     private var cancellables = Set<AnyCancellable>()
 
+    /// 请求代际：reload/applyFilter 每次 +1，旧请求的异步结果落地前发现
+    /// 代际已过期就直接丢弃，防止慢的旧搜索结果覆盖新的列表状态。
+    private var requestGeneration = 0
+
     /// 监听新记录通知，触发刷新
     var onItemCopied: (() -> Void)?
     var onPasteRequested: (() -> Void)?
@@ -88,11 +92,19 @@ final class HistoryViewModel: ObservableObject {
     func reload() {
         isLoading = true
         let offset = currentPage * pageSize
-        Task {
+        let size = pageSize
+        let store = self.store   // 在 MainActor 上取出引用，detached 闭包内不再访问隔离属性
+        requestGeneration += 1
+        let gen = requestGeneration
+        // Task.detached：GRDB 查询放后台。普通 Task 会继承 @MainActor，
+        // 看似异步实则同步跑主线程，呼出面板/翻页时卡 UI。
+        Task.detached(priority: .userInitiated) { [weak self] in
+            guard let self else { return }
             do {
-                let items = try store.loadItems(limit: pageSize, offset: offset)
+                let items = try store.loadItems(limit: size, offset: offset)
                 let count = (try? store.count()) ?? 0
                 await MainActor.run {
+                    guard self.requestGeneration == gen else { return }
                     self.items = items
                     self.totalCount = count
                     self.isLoading = false
@@ -100,7 +112,10 @@ final class HistoryViewModel: ObservableObject {
                 }
             } catch {
                 AppLog.ui.error("加载失败: \(error.localizedDescription)")
-                await MainActor.run { self.isLoading = false }
+                await MainActor.run {
+                    guard self.requestGeneration == gen else { return }
+                    self.isLoading = false
+                }
             }
         }
     }
@@ -127,23 +142,30 @@ final class HistoryViewModel: ObservableObject {
     private func applyFilter(keyword: String) {
         // 搜索/筛选时不分页，重置为第 0 页取全部结果
         currentPage = 0
-        Task {
+        let size = pageSize
+        let type = selectedType
+        let store = self.store
+        requestGeneration += 1
+        let gen = requestGeneration
+        Task.detached(priority: .userInitiated) { [weak self] in
+            guard let self else { return }
             do {
                 let result: [ClipboardItem]
                 let trimmed = keyword.trimmingCharacters(in: .whitespaces)
 
-                if trimmed.isEmpty && selectedType == nil {
-                    result = try store.loadItems(limit: pageSize, offset: 0)
+                if trimmed.isEmpty && type == nil {
+                    result = try store.loadItems(limit: size, offset: 0)
                 } else if !trimmed.isEmpty {
-                    result = try store.search(keyword: trimmed, type: selectedType)
-                } else if let type = selectedType {
+                    result = try store.search(keyword: trimmed, type: type)
+                } else if let type {
                     result = try store.loadByType(type)
                 } else {
-                    result = try store.loadItems(limit: pageSize, offset: 0)
+                    result = try store.loadItems(limit: size, offset: 0)
                 }
 
                 let count = (try? store.count()) ?? 0
                 await MainActor.run {
+                    guard self.requestGeneration == gen else { return }
                     self.items = result
                     self.totalCount = count
                 }
@@ -170,30 +192,46 @@ final class HistoryViewModel: ObservableObject {
     }
 
     private func writeToPasteboard(_ item: ClipboardItem) {
-        // 抑制监控捕获自身写入，避免循环记录
-        monitor?.suppressNextCapture()
-
         let pb = NSPasteboard.general
-        pb.clearContents()
 
         switch item.type {
         case .text, .link, .code:
+            pb.clearContents()
             pb.setString(item.content, forType: .string)
         case .image:
-            if let path = item.dataPath,
-               let image = NSImage(contentsOfFile: path),
-               let tiff = image.tiffRepresentation {
-                pb.setData(tiff, forType: .tiff)
+            // 优先用 ThumbnailCache 里已解码的全尺寸图（列表行加载时已缓存），
+            // 未命中才同步解码——避免复制大图片时主线程读盘解码卡 UI。
+            // 且必须在 payload 就绪后才 clearContents，否则图片缺失会白清空用户剪贴板。
+            guard let path = item.dataPath else { return }
+            let image = ThumbnailCache.shared.cachedImage(forPath: path)
+                ?? NSImage(contentsOfFile: path)
+            guard let image, let tiff = image.tiffRepresentation else {
+                AppLog.ui.warning("图片文件已缺失，取消复制（保留当前剪贴板）: \(item.preview)")
+                return
             }
+            ThumbnailCache.shared.storeImage(image, forPath: path)
+            pb.clearContents()
+            pb.setData(tiff, forType: .tiff)
         case .file:
             let url = URL(fileURLWithPath: item.content)
+            guard FileManager.default.fileExists(atPath: url.path) else {
+                AppLog.ui.warning("文件已不存在，取消复制（保留当前剪贴板）: \(item.preview)")
+                return
+            }
+            pb.clearContents()
             pb.writeObjects([url as NSURL])
         }
+
+        // 写入完成后把监控的 lastChangeCount 对齐到当前 changeCount，
+        // 避免被自身写入误记为历史（替代旧的 suppressCount 计数抑制）。
+        monitor?.absorbChangeCount()
     }
 
     /// 切换收藏
     func toggleFavorite(_ item: ClipboardItem) {
-        Task {
+        let store = self.store
+        Task.detached(priority: .userInitiated) { [weak self] in
+            guard let self else { return }
             do {
                 try store.toggleFavorite(id: item.id)
                 await MainActor.run { self.reload() }
@@ -205,21 +243,37 @@ final class HistoryViewModel: ObservableObject {
 
     /// 删除单条（5s 内可撤销）
     func delete(_ item: ClipboardItem) {
-        // 取消之前的撤销计时器
+        // 取消之前的撤销计时器；上一次删除已失去撤销机会，其图片文件随本次
+        // 后台任务一起清理（文件 I/O 不放主线程）。
         undoTimer?.invalidate()
+        let previous = lastDeletedItem
+        lastDeletedItem = nil
+        let store = self.store
 
-        Task {
+        Task.detached(priority: .userInitiated) { [weak self] in
+            guard let self else { return }
+            if let previous {
+                store.removeImageFile(for: previous)
+            }
             do {
-                try store.delete(id: item.id)
+                let deletedItem = try store.delete(id: item.id) ?? item
                 await MainActor.run {
-                    self.lastDeletedItem = item
+                    self.lastDeletedItem = deletedItem
                     self.items.removeAll { $0.id == item.id }
+                    self.selectedIndex = self.items.isEmpty
+                        ? nil
+                        : min(self.selectedIndex ?? 0, self.items.count - 1)
                     self.showUndoToast = true
-                    // 5s 后自动清除撤销状态
+                    // 5s 后自动清除撤销状态，并释放图片文件
                     self.undoTimer = Timer.scheduledTimer(withTimeInterval: 5, repeats: false) { [weak self] _ in
                         Task { @MainActor in
-                            self?.showUndoToast = false
-                            self?.lastDeletedItem = nil
+                            guard let self else { return }
+                            self.showUndoToast = false
+                            let deleted = self.lastDeletedItem
+                            self.lastDeletedItem = nil
+                            if let deleted {
+                                Task.detached { store.removeImageFile(for: deleted) }
+                            }
                         }
                     }
                 }
@@ -233,7 +287,9 @@ final class HistoryViewModel: ObservableObject {
     func undoDelete() {
         guard let item = lastDeletedItem else { return }
         undoTimer?.invalidate()
-        Task {
+        let store = self.store
+        Task.detached(priority: .userInitiated) { [weak self] in
+            guard let self else { return }
             do {
                 try store.insert(item)
                 await MainActor.run {
@@ -249,7 +305,9 @@ final class HistoryViewModel: ObservableObject {
 
     /// 清空全部（保留收藏）
     func clearAll() {
-        Task {
+        let store = self.store
+        Task.detached(priority: .userInitiated) { [weak self] in
+            guard let self else { return }
             do {
                 try store.clearAll(keepingFavorites: true)
                 await MainActor.run {

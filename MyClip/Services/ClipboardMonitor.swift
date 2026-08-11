@@ -1,27 +1,40 @@
 import AppKit
 import Combine
 
-/// 剪贴板监控：DistributedNotification + Timer 轮询双保险
+/// 剪贴板监控：DistributedNotification 快速通道 + changeCount 轮询双保险。
+///
+/// `com.apple.pasteboard.changed` 是非公开通知，经常丢甚至完全不发，
+/// 因此必须靠轮询 `NSPasteboard.changeCount` 兜底（changeCount 查询开销极小）。
+/// 轮询间隔按用户输入活跃程度自适应：活跃 0.6s / 空闲 2.0s / 长闲置 5.0s。
+///
+/// 关键性能设计：通知/轮询回调只做"派发"，整个处理管道（pasteboard 读取、
+/// 图片解码、PNG 编码、写盘、数据库插入）都在串行 workQueue 上执行。
+/// 之前这些重活全部在主线程同步执行：源 App 惰性提供数据时读 pasteboard 会
+/// 阻塞主线程数秒，而 CGEventTap 又挂在主 runloop 上，直接拖住全系统 HID
+/// 事件分发——表现为"按 ⌘C 后整台电脑卡死，过一会恢复"。
 final class ClipboardMonitor: ObservableObject {
 
     @Published private(set) var isMonitoring = false
 
     private let store: ClipboardStore
     private var distributedObserver: NSObjectProtocol?
-    private var timer: Timer?
-    private var lastChangeCount: Int
+    private var pollTimer: Timer?
 
-    /// 智能间隔：根据活跃度切换
-    private var currentInterval: TimeInterval = AppConstants.MonitorInterval.active
-    private var lastActivityTime: Date = Date()
-    private var activityCheckTimer: Timer?
+    /// 串行处理队列：所有 pasteboard 读取/图片处理/DB 写入都在这里执行
+    private let workQueue = DispatchQueue(label: "com.quork.clipboard-monitor", qos: .utility)
+
+    /// 保护 lastChangeCount / generation / lastHash 的锁。
+    /// 派发与 absorbChangeCount 在主线程，处理管道在 workQueue，需要同步。
+    private let stateLock = NSLock()
+    private var lastChangeCount: Int
+    private var generation = 0
 
     /// 内容去重
     private var lastHash: String = ""
     private var lastHashTime: Date = .distantPast
 
-    /// 抑制标志：自己写入剪贴板时设为 true，避免循环监控
-    private var suppressCount = 0
+    /// provider 暂不可用时的退避重试间隔（秒），最多 3 次
+    private let retryDelays: [TimeInterval] = [0.05, 0.15, 0.3]
 
     init(store: ClipboardStore) {
         self.store = store
@@ -33,27 +46,21 @@ final class ClipboardMonitor: ObservableObject {
     func start() {
         guard !isMonitoring else { return }
         isMonitoring = true
+        stateLock.lock()
+        generation += 1
+        stateLock.unlock()
 
-        // 1. DistributedNotification 监听剪贴板变化（主通道）
         distributedObserver = DistributedNotificationCenter.default().addObserver(
             forName: NSNotification.Name("com.apple.pasteboard.changed"),
             object: nil,
             queue: .main
         ) { [weak self] _ in
-            DispatchQueue.main.async { self?.checkClipboard() }
+            self?.enqueueCheck()
         }
 
-        // 2. Timer 轮询 changeCount（兜底，通知可能丢）
-        timer = Timer.scheduledTimer(withTimeInterval: currentInterval, repeats: true) { [weak self] _ in
-            self?.checkClipboard()
-        }
+        scheduleNextPoll()
 
-        // 3. 活跃度检测，动态调整轮询间隔
-        activityCheckTimer = Timer.scheduledTimer(withTimeInterval: 30, repeats: true) { [weak self] _ in
-            self?.adjustInterval()
-        }
-
-        AppLog.clipboard.info("剪贴板监控已启动")
+        AppLog.clipboard.info("剪贴板监控已启动（通知 + 轮询，后台处理）")
     }
 
     func stop() {
@@ -61,63 +68,135 @@ final class ClipboardMonitor: ObservableObject {
             DistributedNotificationCenter.default().removeObserver(obs)
             distributedObserver = nil
         }
-        timer?.invalidate()
-        timer = nil
-        activityCheckTimer?.invalidate()
-        activityCheckTimer = nil
+        pollTimer?.invalidate()
+        pollTimer = nil
+        stateLock.lock()
+        generation += 1   // 使已排队/重试中的任务失效
+        stateLock.unlock()
         isMonitoring = false
         AppLog.clipboard.info("剪贴板监控已停止")
     }
 
-    // MARK: - 抑制自身写入
+    // MARK: - 轮询
 
-    /// 在往剪贴板写入内容前调用，跳过接下来的 N 次 changeCount 变化
-    func suppressNextCapture() {
-        suppressCount = 2
+    /// 每次触发后按当前活跃度重新调度下一轮，实现自适应间隔。
+    /// Timer 回调只做 enqueueCheck（纳秒级），不做任何 pasteboard 读取。
+    private func scheduleNextPoll() {
+        pollTimer?.invalidate()
+        let timer = Timer(timeInterval: currentPollInterval(), repeats: false) { [weak self] _ in
+            guard let self, self.isMonitoring else { return }
+            self.enqueueCheck()
+            self.scheduleNextPoll()
+        }
+        RunLoop.main.add(timer, forMode: .common)
+        pollTimer = timer
     }
 
-    // MARK: - 核心检测逻辑
+    /// 根据距上次用户输入的秒数选择轮询间隔。
+    /// 注意：不能用 kCGAnyInputEventType(~0)，新版 macOS 上会在 CoreGraphics
+    /// 内部做 -1→UInt32 转换时 fatal error，只能逐个查询具体事件类型取最小值。
+    private func currentPollInterval() -> TimeInterval {
+        let eventTypes: [CGEventType] = [.keyDown, .mouseMoved, .leftMouseDown, .rightMouseDown, .scrollWheel]
+        let idle = eventTypes
+            .map { CGEventSource.secondsSinceLastEventType(.combinedSessionState, eventType: $0) }
+            .min() ?? 0
+        switch idle {
+        case ..<300: return AppConstants.pollIntervalActive
+        case ..<1800: return AppConstants.pollIntervalIdle
+        default: return AppConstants.pollIntervalDeepIdle
+        }
+    }
 
-    private func checkClipboard() {
+    // MARK: - 抑制自身写入
+
+    /// 在往剪贴板写入完成后调用，把 lastChangeCount 对齐到当前 changeCount，
+    /// 避免 Quork 自己的写入（历史回填/快捷回复）被误记为历史。
+    /// 主线程调用，必须同步生效——若改成异步入队，已排队的检查任务可能先跑、
+    /// 把自身写入抢记为历史。
+    func absorbChangeCount() {
+        stateLock.lock()
+        lastChangeCount = NSPasteboard.general.changeCount
+        stateLock.unlock()
+    }
+
+    // MARK: - 派发与处理
+
+    private func enqueueCheck() {
+        stateLock.lock()
+        let gen = generation
+        stateLock.unlock()
+        workQueue.async { [weak self] in
+            self?.processPasteboard(retryAttempt: 0, generation: gen)
+        }
+    }
+
+    /// 在 workQueue 上执行：读取当前 pasteboard，构造 item 并入库。
+    /// 读取本身可能因源 App 惰性提供数据而耗时，这正是要移出主线程的原因。
+    private func processPasteboard(retryAttempt: Int, generation gen: Int) {
         let pb = NSPasteboard.general
         let count = pb.changeCount
 
-        guard count != lastChangeCount else { return }
+        stateLock.lock()
+        let stale = (gen != generation) || (count == lastChangeCount)
+        stateLock.unlock()
+        guard !stale else { return }
 
-        // 自己写入的变更直接跳过，不记录
-        if suppressCount > 0 {
-            suppressCount -= 1
-            lastChangeCount = count
-            AppLog.clipboard.debug("跳过自身写入的剪贴板变化")
+        guard let item = buildItem(from: pb) else {
+            // provider 暂不可用（通知先于数据到达）→ 后台队列上有界退避重试。
+            // 明确忽略（机密内容/敏感 App/不支持类型）也会走到这里，多查几次
+            // types 代价很低，且都在后台，不影响任何 UI。
+            guard retryAttempt < retryDelays.count else {
+                AppLog.clipboard.debug("重试 \(retryAttempt) 次后仍无可用内容，放弃 changeCount=\(count)")
+                return
+            }
+            let delay = retryDelays[retryAttempt]
+            workQueue.asyncAfter(deadline: .now() + delay) { [weak self] in
+                self?.processPasteboard(retryAttempt: retryAttempt + 1, generation: gen)
+            }
             return
         }
 
-        lastChangeCount = count
-        lastActivityTime = Date()
-
-        guard let item = buildItem(from: pb) else { return }
-
-        // 去重：0.5s 窗口内相同 hash 跳过
+        // 状态提交（去重判定 + lastChangeCount 对齐）在锁内原子完成，
+        // 避免两个相同 changeCount 的排队任务重复入库。
+        stateLock.lock()
         let now = Date()
         if item.contentHash == lastHash
             && now.timeIntervalSince(lastHashTime) < AppConstants.dedupWindow {
+            stateLock.unlock()
             AppLog.clipboard.debug("去重跳过: \(item.contentHash)")
             return
         }
         lastHash = item.contentHash
         lastHashTime = now
+        lastChangeCount = count
+        stateLock.unlock()
 
         do {
             try store.insert(item)
             AppLog.clipboard.info("已记录: type=\(item.type.rawValue) 长度=\(item.content.count)字 预览=\(item.preview.prefix(40))")
+            // SoundFeedback 内部会切回主线程播放
+            SoundFeedback.playSuccess()
         } catch {
             AppLog.clipboard.error("写入失败: \(error.localizedDescription)")
         }
     }
 
-    // MARK: - 从 pasteboard 构造 ClipboardItem
+    // MARK: - 从 pasteboard 构造 ClipboardItem（workQueue 上调用）
 
     private func buildItem(from pb: NSPasteboard) -> ClipboardItem? {
+        // 隐私过滤：跳过系统标记的机密内容及敏感 App 的复制内容。
+        let pbTypes = pb.types ?? []
+        if pbTypes.contains(where: { $0.rawValue == "org.nspasteboard.ConcealedType"
+                              || $0.rawValue == "com.apple.security.passwords" }) {
+            AppLog.clipboard.debug("跳过机密内容（ConcealedType）")
+            return nil
+        }
+        if let bundleID = NSWorkspace.shared.frontmostApplication?.bundleIdentifier,
+           AppConstants.sensitiveAppBundleIDs.contains(bundleID) {
+            AppLog.clipboard.debug("跳过敏感 App 复制: \(bundleID)")
+            return nil
+        }
+
         // 优先检查文件 URL（复制文件时剪贴板同时有文件名文本和文件 URL，必须先判 URL）
         if let urls = pb.readObjects(forClasses: [NSURL.self], options: nil) as? [URL], let url = urls.first {
             let source = frontmostAppName()
@@ -138,8 +217,7 @@ final class ClipboardMonitor: ObservableObject {
 
         // 读文本
         if let text = pb.string(forType: .string), !text.isEmpty {
-            let source = frontmostAppName()
-            return ClipboardItem(text: text, appSource: source)
+            return ClipboardItem(text: text, appSource: frontmostAppName())
         }
 
         // 读图片（截图等直接放入剪贴板的图片数据）
@@ -153,7 +231,7 @@ final class ClipboardMonitor: ObservableObject {
         return nil
     }
 
-    /// 把图片存到 AppSupport，返回带路径的 item
+    /// 把图片存到 AppSupport，返回带路径的 item（workQueue 上调用）
     private func saveImage(tiffData: Data) -> ClipboardItem? {
         guard tiffData.count <= AppConstants.maxImageBytes else {
             AppLog.clipboard.warning("图片过大，跳过: \(tiffData.count) bytes")
@@ -189,16 +267,21 @@ final class ClipboardMonitor: ObservableObject {
             bytesPerRow: 0,
             bitsPerPixel: 0
         )
-        rep?.size = size
+        // 尺寸为 0/负（malformed TIFF / 某些截图 App 产出 CGSizeMake(0,0)）时构造会返回 nil，
+        // guard 后用安全可选链，不强解包。
+        guard let rep else {
+            AppLog.clipboard.warning("图片位图构造失败，跳过: \(String(describing: size))")
+            return nil
+        }
+        rep.size = size
 
-        NSGraphicsContext.current = NSGraphicsContext(bitmapImageRep: rep!)
+        // NSGraphicsContext.current 是线程局部变量，后台队列上绘制安全
+        NSGraphicsContext.current = NSGraphicsContext(bitmapImageRep: rep)
         image.draw(in: NSRect(origin: .zero, size: size))
         NSGraphicsContext.current = nil
 
-        guard let pngRep = rep,
-              let png = pngRep.representation(using: .png, properties: [.compressionFactor: 0.9]) else {
-            return nil
-        }
+        // PNG 无有损压缩参数，.compressionFactor 是 JPEG-only property
+        guard let png = rep.representation(using: .png, properties: [:]) else { return nil }
 
         do {
             try png.write(to: fileURL)
@@ -213,32 +296,7 @@ final class ClipboardMonitor: ObservableObject {
         }
     }
 
-    /// 当前最前 App 名（可选元数据）
     private func frontmostAppName() -> String? {
         NSWorkspace.shared.frontmostApplication?.localizedName
-    }
-
-    // MARK: - 智能间隔调整
-
-    private func adjustInterval() {
-        let idle = Date().timeIntervalSince(lastActivityTime)
-
-        let newInterval: TimeInterval
-        if idle < 60 {
-            newInterval = AppConstants.MonitorInterval.active
-        } else if idle < 300 {
-            newInterval = AppConstants.MonitorInterval.inactive
-        } else {
-            newInterval = AppConstants.MonitorInterval.sleep
-        }
-
-        guard newInterval != currentInterval else { return }
-        currentInterval = newInterval
-
-        timer?.invalidate()
-        timer = Timer.scheduledTimer(withTimeInterval: currentInterval, repeats: true) { [weak self] _ in
-            self?.checkClipboard()
-        }
-        AppLog.clipboard.debug("轮询间隔调整为 \(self.currentInterval)s")
     }
 }

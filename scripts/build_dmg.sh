@@ -36,12 +36,22 @@ codesign --force --deep --sign - "$APP"
 echo "==> 4. 验证签名"
 codesign --verify --verbose=4 "$APP" 2>&1 | tail -10
 
-echo "==> 5. 生成 DMG"
+echo "==> 5. 准备 DMG 暂存目录（app + Applications 软链接）"
+STAGING="$DIST_DIR/dmg-staging"
+rm -rf "$STAGING"
+mkdir -p "$STAGING"
+cp -R "$DIST_DIR/Quork.app" "$STAGING/"
+ln -s /Applications "$STAGING/Applications"
+
+echo "==> 6. 生成 DMG"
 DMG="$DIST_DIR/Quork-0.1.0.dmg"
 rm -f "$DMG"
-hdiutil create -volname "Quork" -srcfolder "$DIST_DIR/Quork.app" \
+hdiutil create -volname "Quork" -srcfolder "$STAGING" \
   -ov -format UDZO "$DMG"
 
-echo "==> 6. 完成"
+echo "==> 7. 清理暂存"
+rm -rf "$STAGING"
+
+echo "==> 8. 完成"
 ls -lh "$DMG"
 echo "DMG 位置: $(pwd)/$DMG"

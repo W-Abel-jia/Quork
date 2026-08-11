@@ -1,8 +1,10 @@
 import Foundation
 import GRDB
 
-/// SQLite 持久化层，封装 GRDB
-final class ClipboardStore {
+/// SQLite 持久化层，封装 GRDB。
+/// @unchecked Sendable：所有读写都经 DatabasePool（GRDB 内部并发控制），
+/// removeImageFiles 只用 FileManager（线程安全），无其他可变共享状态。
+final class ClipboardStore: @unchecked Sendable {
     private let dbPool: DatabasePool
 
     /// 数据目录（~/Library/Application Support/MyClip/）
@@ -32,6 +34,8 @@ final class ClipboardStore {
         dbPool = try DatabasePool(path: dbURL.path, configuration: config)
 
         try migrate()
+        // 孤儿图片扫描移入 performStartupCleanup()（后台执行），
+        // init 只做建库建表，保证 applicationDidFinishLaunching 不被磁盘 I/O 拖住。
     }
 
     // MARK: - 建表迁移
@@ -70,21 +74,48 @@ final class ClipboardStore {
 
     /// 插入一条记录（超过最大条数时自动删除最旧的非收藏记录）
     func insert(_ item: ClipboardItem) throws {
-        try dbPool.write { db in
+        let removedImages = try dbPool.write { db -> [ClipboardItem] in
             var copy = item
             try copy.insert(db)
 
             // 超过最大记录数时删除最旧的非收藏记录
             let limit = currentMaxItems()
             let count = try ClipboardItem.fetchCount(db)
-            if count > limit {
-                let excess = count - limit
-                _ = try ClipboardItem
-                    .filter(Column("is_favorite") == false)
-                    .order(Column("timestamp").asc)
-                    .limit(excess)
-                    .deleteAll(db)
-            }
+            guard count > limit else { return [] }
+
+            let excess = count - limit
+            let removed = try ClipboardItem
+                .filter(Column("is_favorite") == false)
+                .order(Column("timestamp").asc)
+                .limit(excess)
+                .fetchAll(db)
+            _ = try ClipboardItem
+                .filter(keys: removed.map(\.id))
+                .deleteAll(db)
+            return removed
+        }
+        removeImageFiles(for: removedImages)
+    }
+
+    /// 清理数据库中已不存在引用的图片文件。
+    private func cleanupOrphanedImageFiles() {
+        let dataDir = dataDirectory.appendingPathComponent(AppConstants.dataFolderName, isDirectory: true)
+        guard let files = try? FileManager.default.contentsOfDirectory(
+            at: dataDir,
+            includingPropertiesForKeys: nil,
+            options: [.skipsHiddenFiles]
+        ) else { return }
+
+        let referenced = (try? dbPool.read { db in
+            try ClipboardItem
+                .filter(Column("type") == ClipboardItemType.image.rawValue)
+                .fetchAll(db)
+                .compactMap(\.dataPath)
+        }) ?? []
+        let referencedPaths = Set(referenced.map { URL(fileURLWithPath: $0).standardizedFileURL.path })
+
+        for file in files where !referencedPaths.contains(file.standardizedFileURL.path) {
+            try? FileManager.default.removeItem(at: file)
         }
     }
 
@@ -94,11 +125,15 @@ final class ClipboardStore {
         return v > 0 ? v : AppConstants.maxItems
     }
 
-    /// 启动时执行一次自动清理
+    /// 启动时执行一次自动清理（后台队列：过期记录清理 + 孤儿图片扫描）。
+    /// 历史图片多时是大量文件 I/O，绝不能跑在主线程阻塞启动。
     func performStartupCleanup() {
         let days = UserDefaults.standard.integer(forKey: "autoCleanupDays")
-        if days > 0 {
-            try? cleanupOlderThan(days: days)
+        DispatchQueue.global(qos: .utility).async {
+            if days > 0 {
+                try? self.cleanupOlderThan(days: days)
+            }
+            self.cleanupOrphanedImageFiles()
         }
     }
 
@@ -148,10 +183,42 @@ final class ClipboardStore {
         }
     }
 
-    /// 删除单条
-    func delete(id: String) throws {
+    /// 删除单条。返回被删除的记录，图片文件由调用方在撤销窗口结束后清理。
+    @discardableResult
+    func delete(id: String) throws -> ClipboardItem? {
         try dbPool.write { db in
+            guard let item = try ClipboardItem.fetchOne(db, key: id) else { return nil }
             _ = try ClipboardItem.deleteOne(db, key: id)
+            return item
+        }
+    }
+
+    /// 清理一条已不再需要撤销的图片记录对应的文件。
+    func removeImageFile(for item: ClipboardItem) {
+        removeImageFiles(for: [item])
+    }
+
+    /// 只删除应用自己生成的图片文件，绝不触碰普通文件记录指向的用户文件。
+    private func removeImageFiles(for items: [ClipboardItem]) {
+        let dataDirectory = dataDirectory
+            .appendingPathComponent(AppConstants.dataFolderName, isDirectory: true)
+            .standardizedFileURL
+        let dataPath = dataDirectory.path
+
+        for item in items where item.type == .image {
+            guard let path = item.dataPath else { continue }
+            let fileURL = URL(fileURLWithPath: path).standardizedFileURL
+            guard fileURL.path.hasPrefix(dataPath + "/") else {
+                AppLog.store.warning("拒绝删除数据目录外的图片: \(fileURL.path)")
+                continue
+            }
+            do {
+                try FileManager.default.removeItem(at: fileURL)
+            } catch CocoaError.fileNoSuchFile {
+                // 文件已不存在，无需处理。
+            } catch {
+                AppLog.store.error("图片文件清理失败: \(error.localizedDescription)")
+            }
         }
     }
 
@@ -167,26 +234,32 @@ final class ClipboardStore {
 
     /// 清空全部（保留收藏）
     func clearAll(keepingFavorites: Bool = true) throws {
-        try dbPool.write { db in
+        let removedImages = try dbPool.write { db -> [ClipboardItem] in
             let request: QueryInterfaceRequest<ClipboardItem>
             if keepingFavorites {
                 request = ClipboardItem.filter(Column("is_favorite") == false)
             } else {
                 request = ClipboardItem.all()
             }
+            let removed = try request.fetchAll(db)
             _ = try request.deleteAll(db)
+            return removed
         }
+        removeImageFiles(for: removedImages)
     }
 
     /// 清理超过天数的记录（保留收藏）
     func cleanupOlderThan(days: Int) throws {
         guard days > 0 else { return }
         let cutoff = Date().addingTimeInterval(TimeInterval(-days * 86400))
-        try dbPool.write { db in
-            _ = try ClipboardItem
+        let removedImages = try dbPool.write { db -> [ClipboardItem] in
+            let request = ClipboardItem
                 .filter(Column("timestamp") < cutoff && Column("is_favorite") == false)
-                .deleteAll(db)
+            let removed = try request.fetchAll(db)
+            _ = try request.deleteAll(db)
+            return removed
         }
+        removeImageFiles(for: removedImages)
         AppLog.store.info("已清理 \(days) 天前的记录")
     }
 

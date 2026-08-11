@@ -58,7 +58,12 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate {
         setupPanel()
         setupSnippetPanel()
         setupHotkey()
-        startMonitoring()
+        // 首次启动需取得"记录剪贴板"同意；拒绝则不启动监控（仍可用 Finder 剪切/热键等其余功能）
+        if requestConsentIfNeeded() {
+            startMonitoring()
+        } else {
+            AppLog.app.info("用户未同意记录剪贴板，监控未启动")
+        }
         // 启动 Finder 剪切接管（需要 Accessibility 权限）
         // 权限可能尚未授予，监听权限变化自动启动
         startFinderCutWhenPermitted()
@@ -76,12 +81,13 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate {
             }
         }
         // 快捷回复：写入剪贴板 + 隐藏 + 自动粘贴
-        snippetVM.onPasteRequested = { [weak self] content in
+snippetVM.onPasteRequested = { [weak self] content in
             guard let self = self else { return }
             DispatchQueue.main.async {
-                self.monitor.suppressNextCapture()
                 NSPasteboard.general.clearContents()
                 NSPasteboard.general.setString(content, forType: .string)
+                // 写完后对齐监控 lastChangeCount，避免误记（替代旧的 suppressNextCapture）
+                self.monitor.absorbChangeCount()
                 self.hideSnippetPanel()
                 self.hidePanelAndPaste()
             }
@@ -92,7 +98,32 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate {
         AppLog.app.info("Quork 启动完成")
     }
 
+    // MARK: - 首次启动同意
+
+    /// 首次启动请求"记录剪贴板"同意。已同意/已拒绝过则按 UserDefaults 直接返回。
+    @discardableResult
+    private func requestConsentIfNeeded() -> Bool {
+        let key = AppConstants.clipboardConsentKey
+        let alreadyGiven = UserDefaults.standard.bool(forKey: key)
+        if alreadyGiven { return true }
+
+        let alert = NSAlert()
+        alert.messageText = "Quork 想记录你复制的内容"
+        alert.informativeText = "Quork 将把你的复制/剪切内容（包括可能的敏感内容）保存到本地历史。\n\n敏感 App（如 1Password、Bitwarden、Enpass、钥匙串）与系统标记的机密内容会被自动跳过，不写入历史。\n\n你随时可以在「设置 → 声音提示」所在的设置页关闭或重新同意。确定开启记录？"
+        alert.addButton(withTitle: "开启记录")
+        alert.addButton(withTitle: "暂不开启")
+        alert.alertStyle = .informational
+
+        let response = alert.runModal()
+        let accepted = response == .alertFirstButtonReturn
+        UserDefaults.standard.set(accepted, forKey: key)
+        return accepted
+    }
+
     func applicationWillTerminate(_ notification: Notification) {
+        finderCut?.stop()
+        finderCutRetryTimer?.invalidate()
+        finderCutRetryTimer = nil
         monitor.stop()
         permissions.stopMonitoring()
     }
@@ -218,7 +249,9 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate {
     }
 
     @objc func togglePanel() {
-        if panel.isVisible {
+        // 只有"可见且是 key"才算真正打开着；
+        // isVisible 但不是 key 的残留状态（激活失败/跨 Space）应重新展示而不是误隐藏
+        if panel.isVisible && panel.isKeyWindow {
             hidePanel()
         } else {
             showPanel()
@@ -258,6 +291,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate {
     }
 
     func showSnippetPanel() {
+        // 两个面板互斥，避免快捷回复面板残留遮挡剪贴板面板
+        if panel.isVisible { panel.orderOut(nil) }
         previousApp = NSWorkspace.shared.frontmostApplication
         positionAtMouse(panel: snippetPanel)
         snippetPanel.makeKeyAndOrderFront(nil)
@@ -274,6 +309,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate {
         if let sw = settingsWindow, sw.isVisible {
             sw.orderOut(nil)
         }
+        // 两个面板互斥：快捷回复面板可能因失焦未正确关闭而残留
+        if snippetPanel.isVisible { snippetPanel.orderOut(nil) }
         previousApp = NSWorkspace.shared.frontmostApplication
         positionAtMouse(panel: panel)
         panel.makeKeyAndOrderFront(nil)
@@ -357,24 +394,32 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate {
     }
 
     /// 窗口失焦自动隐藏（剪贴板工具典型行为）
+    /// 两个面板共用这个 delegate 回调，必须隐藏"失焦的那个"，而不是一律隐藏主面板——
+    /// 否则快捷回复面板失焦后永远不会被关闭，一直残留在屏幕上。
     func windowDidResignKey(_ notification: Notification) {
         DispatchQueue.main.asyncAfter(deadline: .now() + 0.15) { [weak self] in
             guard let self, let window = notification.object as? NSWindow else { return }
-            if !window.isKeyWindow && window.isVisible {
-                // 打开外部窗口（系统设置等）时跳过一次
-                if self.suppressAutoHide {
-                    self.suppressAutoHide = false
-                    return
-                }
+            guard !window.isKeyWindow, window.isVisible else { return }
+            // 打开外部窗口（系统设置等）时跳过一次
+            if self.suppressAutoHide {
+                self.suppressAutoHide = false
+                return
+            }
+            if window === self.panel {
                 self.hidePanel()
+            } else if window === self.snippetPanel {
+                self.hideSnippetPanel()
             }
         }
     }
 
     /// 面板定位在鼠标光标附近（优先上方，放不下则下方）
+    /// 必须用"鼠标所在的屏幕"做边界收敛——NSScreen.main 是 key window 所在屏，
+    /// 多屏/部分应用前台时会把面板收敛到另一台显示器的坐标外，表现为"面板弹不出来"。
     private func positionAtMouse(panel: NSPanel) {
-        guard let screen = NSScreen.main else { return }
         let mouse = NSEvent.mouseLocation
+        let mouseScreen = NSScreen.screens.first(where: { $0.frame.contains(mouse) })
+        guard let screen = mouseScreen ?? NSScreen.main else { return }
         let panelSize = panel.frame.size
 
         var x = mouse.x - panelSize.width / 2
@@ -429,15 +474,18 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate {
         let options: NSDictionary = [kAXTrustedCheckOptionPrompt.takeUnretainedValue() as String: true]
         _ = AXIsProcessTrustedWithOptions(options)
 
-        // 轮询，每 3 秒检查一次，拿到权限就启动
+        // 轮询，每 3 秒检查一次，拿到权限就启动。
+        // Timer 在主 runloop 触发，闭包里 assumeIsolated 让编译器知道此处安全访问 MainActor 成员。
         if finderCutRetryTimer == nil {
             finderCutRetryTimer = Timer.scheduledTimer(withTimeInterval: 3.0, repeats: true) { [weak self] _ in
-                guard let self else { return }
-                if AXIsProcessTrusted() {
-                    self.finderCut.start()
-                    self.finderCutRetryTimer?.invalidate()
-                    self.finderCutRetryTimer = nil
-                    AppLog.app.info("FinderCut 已在权限授予后自动启动")
+                MainActor.assumeIsolated {
+                    guard let self else { return }
+                    if AXIsProcessTrusted() {
+                        self.finderCut.start()
+                        self.finderCutRetryTimer?.invalidate()
+                        self.finderCutRetryTimer = nil
+                        AppLog.app.info("FinderCut 已在权限授予后自动启动")
+                    }
                 }
             }
         }

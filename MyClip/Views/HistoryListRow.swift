@@ -11,6 +11,8 @@ struct HistoryListRow: View {
     let onDelete: () -> Void
 
     @State private var isHoveringRow = false
+    @State private var thumbnail: NSImage?
+    @State private var fileIcon: NSImage?
 
     var body: some View {
         HStack(spacing: 10) {
@@ -53,6 +55,18 @@ struct HistoryListRow: View {
             Button("删除", role: .destructive) { onDelete() }
         }
         .onTapGesture(count: 2) { onPaste() }
+        // 后台加载缩略图/文件图标；dataPath 变化（翻页/刷新复用 cell）时自动重载
+        .task(id: item.dataPath) {
+            guard let path = item.dataPath else { return }
+            switch item.type {
+            case .image:
+                thumbnail = await ThumbnailCache.shared.loadThumbnail(forPath: path)
+            case .file:
+                fileIcon = await ThumbnailCache.shared.loadIcon(forPath: path)
+            default:
+                break
+            }
+        }
     }
 
     /// 左侧图标/缩略图（统一容器 28×28，视觉对齐）
@@ -61,7 +75,8 @@ struct HistoryListRow: View {
         ZStack {
             switch item.type {
             case .image:
-                if let thumb = loadThumbnail() {
+                // body 只读内存缓存（.task 异步填充），绝不在这里同步读盘
+                if let thumb = thumbnail {
                     Image(nsImage: thumb)
                         .resizable()
                         .aspectRatio(contentMode: .fill)
@@ -73,8 +88,7 @@ struct HistoryListRow: View {
                         .foregroundStyle(.tint)
                 }
             case .file:
-                if let path = item.dataPath,
-                   let icon = NSWorkspace.shared.icon(forFile: path) as NSImage? {
+                if let icon = fileIcon {
                     // NSWorkspace 图标自带 padding，缩到 20×20 视觉才和 SF Symbol 对齐
                     Image(nsImage: icon)
                         .resizable()
@@ -129,17 +143,4 @@ struct HistoryListRow: View {
         }
     }
 
-    /// 从 dataPath 加载缩略图
-    private func loadThumbnail() -> NSImage? {
-        guard let path = item.dataPath else { return nil }
-        guard let image = NSImage(contentsOfFile: path) else { return nil }
-        let size = image.size
-        let scale: CGFloat = min(100 / size.width, 100 / size.height, 1)
-        let newSize = CGSize(width: size.width * scale, height: size.height * scale)
-        return NSImage(size: newSize, flipped: false) { rect in
-            image.draw(in: rect, from: NSRect(origin: .zero, size: size),
-                       operation: .copy, fraction: 1)
-            return true
-        }
-    }
 }

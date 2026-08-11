@@ -22,6 +22,8 @@ struct SettingsView: View {
     @AppStorage("maxItems") private var maxItems = 500
     @AppStorage("autoCleanupDays") private var autoCleanupDays = 30
     @AppStorage("launchAtLogin") private var launchAtLogin = false
+    @AppStorage("soundEnabled") private var soundEnabled = true
+    @AppStorage("soundName") private var soundName = "Tink"
 
     @State private var maxItemsInput: String = ""
     @State private var autoCleanupInput: String = ""
@@ -106,6 +108,26 @@ struct SettingsView: View {
                     .onChange(of: launchAtLogin) { on in
                         updateLaunchAtLogin(on)
                     }
+            }
+            Section("声音提示") {
+                Toggle("复制/剪切成功时播放提示音", isOn: $soundEnabled)
+                HStack {
+                    Picker("提示音", selection: $soundName) {
+                        ForEach(SoundFeedback.systemSoundNames, id: \.self) { name in
+                            Text(name).tag(name)
+                        }
+                    }
+                    .pickerStyle(.menu)
+                    .disabled(!soundEnabled)
+                    Spacer()
+                    Button("试听") {
+                        SoundFeedback.preview(soundName)
+                    }
+                    .disabled(!soundEnabled)
+                }
+                Text("使用 macOS 系统自带提示音")
+                    .font(.system(size: 11))
+                    .foregroundStyle(.secondary)
             }
             Section("辅助功能权限") {
                 HStack {

@@ -1,5 +1,6 @@
 import AppKit
 import CoreGraphics
+import ApplicationServices
 
 /// 访达剪切管理器
 ///
@@ -8,11 +9,22 @@ import CoreGraphics
 /// - Finder 是前台时按 ⌘V：若有剪切中的文件，移动到 Finder 当前打开的目录，
 ///   然后清空暂存；否则不拦截，正常复制粘贴
 /// - 不在前台 Finder 时：不拦截任何事件
-@MainActor
+///
+/// 线程模型（关键）：event tap 挂在**专用后台线程的 runloop** 上，而不是主 runloop。
+/// 之前 tap 在主 runloop：主线程一旦被其他工作堵住（剪贴板入库、UI、GRDB），
+/// tap 回调无法执行，macOS HID 事件分发被整体拖住——表现为全系统键鼠卡死。
+/// 现在回调在 tap 线程上运行，该线程只服务这一个 runloop，永远能及时返回。
+/// 注意：⌘X/⌘V 的吞/放决策必须在回调返回前做出（按键放行后无法撤销），
+/// 所以回调内仍会同步执行 Finder 前台判断 / AX 焦点查询 / AppleScript 选区读取；
+/// 这些耗时不受主线程状态影响，最坏情况只影响 Finder 前台时的这一次按键。
 final class FinderCutManager {
+
+    /// 保护所有可变状态（回调在 tap 线程，start/stop 在主线程）
+    private let lock = NSLock()
 
     /// 当前剪切中的文件 URL（按 ⌘X 时写入，按 ⌘V 时消费）
     private var cutFiles: [URL] = []
+    private var operationInProgress = false
 
     /// CGEventTap 引用（停止/重启时用）
     private var eventTap: CFMachPort?
@@ -20,12 +32,33 @@ final class FinderCutManager {
     /// 当前 tap source
     private var runLoopSource: CFRunLoopSource?
 
-    /// 是否已安装 event tap
-    private(set) var isRunning = false
+    /// tap 专用线程与其 runloop
+    private var tapThread: Thread?
+    private var tapRunLoop: CFRunLoop?
+
+    /// 生命周期与自动重启去重
+    private var lifecycleGeneration = 0
+    private var restartScheduled = false
+    private var timeoutCount = 0
+
+    private var _isRunning = false
+
+    /// 是否已安装 event tap（线程安全读取）
+    var isRunning: Bool {
+        lock.lock()
+        defer { lock.unlock() }
+        return _isRunning
+    }
 
     init() {}
 
-    // MARK: - 启停
+    private func withLock<T>(_ body: () -> T) -> T {
+        lock.lock()
+        defer { lock.unlock() }
+        return body()
+    }
+
+    // MARK: - 启停（主线程调用）
 
     /// 启动 CGEventTap 监听键盘事件
     /// 需要辅助功能权限（Accessibility）
@@ -45,7 +78,8 @@ final class FinderCutManager {
             return manager.handleEvent(type: type, event: event)
         }
 
-        let userInfo = Unmanaged.passRetained(self).toOpaque()
+        // AppDelegate 持有 manager 整个生命周期，不需要 retain
+        let userInfo = Unmanaged.passUnretained(self).toOpaque()
 
         guard let port = CGEvent.tapCreate(
             tap: .cgSessionEventTap,
@@ -60,46 +94,82 @@ final class FinderCutManager {
         }
 
         let src = CFMachPortCreateRunLoopSource(nil, port, 0)
-        CFRunLoopAddSource(CFRunLoopGetMain(), src, .commonModes)
+
+        // 起专用线程跑 runloop：tap 回调在该线程执行，与主线程解耦
+        let ready = DispatchSemaphore(value: 0)
+        var threadRunLoop: CFRunLoop?
+        let thread = Thread {
+            threadRunLoop = CFRunLoopGetCurrent()
+            ready.signal()
+            CFRunLoopRun()
+        }
+        thread.name = "com.quork.finder-cut-tap"
+        thread.qualityOfService = .userInteractive
+        thread.start()
+        ready.wait()
+
+        guard let rl = threadRunLoop, let src else {
+            AppLog.app.error("FinderCut：tap 线程启动失败")
+            CFMachPortInvalidate(port)
+            return
+        }
+
+        CFRunLoopAddSource(rl, src, .commonModes)
         CGEvent.tapEnable(tap: port, enable: true)
 
-        self.eventTap = port
-        self.runLoopSource = src
-        self.isRunning = true
+        withLock {
+            self.eventTap = port
+            self.runLoopSource = src
+            self.tapThread = thread
+            self.tapRunLoop = rl
+            self._isRunning = true
+        }
 
-        AppLog.app.info("FinderCut 已启动：Finder 内 ⌘X 剪切 / ⌘V 粘贴为移动")
+        AppLog.app.info("FinderCut 已启动（后台 tap 线程）：Finder 内 ⌘X 剪切 / ⌘V 粘贴为移动")
     }
 
     /// 停止监听
     func stop() {
-        if let source = runLoopSource {
-            CFRunLoopRemoveSource(CFRunLoopGetMain(), source, .commonModes)
+        let (source, rl, tap) = withLock {
+            lifecycleGeneration += 1
+            restartScheduled = false
+            _isRunning = false
+            operationInProgress = false
+            cutFiles.removeAll()
+            let s = runLoopSource
+            let r = tapRunLoop
+            let t = eventTap
             runLoopSource = nil
-        }
-        if let tap = eventTap {
-            CGEvent.tapEnable(tap: tap, enable: false)
+            tapRunLoop = nil
+            tapThread = nil
             eventTap = nil
+            return (s, r, t)
         }
-        isRunning = false
-        cutFiles.removeAll()
+
+        if let source, let rl {
+            CFRunLoopRemoveSource(rl, source, .commonModes)
+        }
+        if let tap {
+            CGEvent.tapEnable(tap: tap, enable: false)
+            CFMachPortInvalidate(tap)
+        }
+        if let rl {
+            CFRunLoopStop(rl)   // tap 线程随 runloop 退出而结束
+        }
     }
 
-    // MARK: - 事件处理
+    // MARK: - 事件处理（tap 线程上调用）
 
-    /// CGEventTap 回调（运行在 main run loop 上）
+    /// CGEventTap 回调（运行在 tap 线程的 run loop 上）
     nonisolated func handleEvent(type: CGEventType, event: CGEvent) -> Unmanaged<CGEvent>? {
-        // tap 被系统暂停时 (timeout / 用户输入切换) 自动重启
+        // tap 被系统暂停时 (timeout / 用户输入切换) 延迟恢复，避免日志风暴
         if type == .tapDisabledByTimeout || type == .tapDisabledByUserInput {
-            AppLog.app.warning("FinderCut: tap 被系统暂停，自动重启")
-            DispatchQueue.main.async { [weak self] in
-                guard let self, let tap = self.eventTap else { return }
-                CGEvent.tapEnable(tap: tap, enable: true)
-            }
-            return Unmanaged.passRetained(event)
+            scheduleTapReenable(reason: type == .tapDisabledByTimeout ? "timeout" : "userInput")
+            return Unmanaged.passUnretained(event)
         }
 
         guard type == .keyDown else {
-            return Unmanaged.passRetained(event)
+            return Unmanaged.passUnretained(event)
         }
 
         let keyCode = event.getIntegerValueField(.keyboardEventKeycode)
@@ -107,35 +177,95 @@ final class FinderCutManager {
 
         // 只关心 Cmd 组合
         guard flags.contains(.maskCommand) else {
-            return Unmanaged.passRetained(event)
+            return Unmanaged.passUnretained(event)
         }
 
         // X (keyCode=7) 和 V (keyCode=9)
         let isXKey = keyCode == 7
         let isVKey = keyCode == 9
         guard isXKey || isVKey else {
-            return Unmanaged.passRetained(event)
+            return Unmanaged.passUnretained(event)
         }
 
-        // CGEventTap 在 main run loop 上回调，可以安全访问 MainActor
-        return MainActor.assumeIsolated {
-            let shouldSwallow = self.processFinderEvent(isX: isXKey)
-            return shouldSwallow ? nil : Unmanaged.passRetained(event)
+        // 吞/放决策必须同步做出；processFinderEvent 内部全部走锁，线程安全
+        let shouldSwallow = processFinderEvent(isX: isXKey)
+        return shouldSwallow ? nil : Unmanaged.passUnretained(event)
+    }
+
+    /// tap 暂停后的延迟自动恢复（去重 + 退避 + 生命周期校验）
+    private func scheduleTapReenable(reason: String) {
+        let scheduled = withLock { () -> Bool in
+            guard _isRunning, !restartScheduled else { return false }
+            restartScheduled = true
+            timeoutCount += 1
+            return true
+        }
+        guard scheduled else { return }
+
+        let (gen, count) = withLock { (lifecycleGeneration, timeoutCount) }
+        let delay = min(Double(count), 5.0)
+        AppLog.app.warning("FinderCut: tap 被系统暂停（\(reason)），将在 \(Int(delay)) 秒后恢复")
+
+        DispatchQueue.global().asyncAfter(deadline: .now() + delay) { [weak self] in
+            guard let self else { return }
+            let tap = self.withLock { () -> CFMachPort? in
+                guard self._isRunning, self.lifecycleGeneration == gen else { return nil }
+                self.restartScheduled = false
+                return self.eventTap
+            }
+            if let tap {
+                CGEvent.tapEnable(tap: tap, enable: true)
+            }
         }
     }
 
-    // MARK: - 业务逻辑
+    // MARK: - 业务逻辑（tap 线程上调用，状态访问全部走锁）
 
     private func processFinderEvent(isX: Bool) -> Bool {
         // 仅 Finder 是前台时介入
         guard let front = NSWorkspace.shared.frontmostApplication,
               front.bundleIdentifier == "com.apple.finder" else {
             // 离开 Finder 时清空暂存
-            if !isX { cutFiles.removeAll() }
+            if !isX {
+                withLock { cutFiles.removeAll() }
+            }
+            return false
+        }
+
+        // Finder 的重命名、搜索、前往文件夹等文本输入框也会让 Finder 前台。
+        // 这些场景必须放行原生 Cmd+X/Cmd+V，不能误触发文件移动。
+        if isFinderTextInputFocused() {
             return false
         }
 
         return isX ? handleCut() : handlePaste()
+    }
+
+    private func isFinderTextInputFocused() -> Bool {
+        let systemWide = AXUIElementCreateSystemWide()
+        var focused: CFTypeRef?
+        guard AXUIElementCopyAttributeValue(
+            systemWide,
+            kAXFocusedUIElementAttribute as CFString,
+            &focused
+        ) == .success,
+              let focusedElement = focused else {
+            return false
+        }
+
+        // AXUIElement 是 CoreFoundation 类型，AXUIElementCopyAttributeValue 成功时
+        // 返回的一定是 AXUIElement，此处转换恒成功；AX API 本身线程安全。
+        let focusedAXElement = focusedElement as! AXUIElement
+        var role: CFTypeRef?
+        guard AXUIElementCopyAttributeValue(
+            focusedAXElement,
+            kAXRoleAttribute as CFString,
+            &role
+        ) == .success,
+              let role = role as? String else {
+            return false
+        }
+        return [kAXTextFieldRole, kAXTextAreaRole, kAXComboBoxRole].contains(role)
     }
 
     /// ⌘X：收集 Finder 选中的文件
@@ -143,33 +273,51 @@ final class FinderCutManager {
         let files = readFinderSelection()
         if files.isEmpty {
             AppLog.app.debug("FinderCut: 没有选中文件，忽略 ⌘X")
-            cutFiles.removeAll()
+            withLock { cutFiles.removeAll() }
             return false
         }
-        cutFiles = files
+        withLock { cutFiles = files }
         AppLog.app.info("FinderCut: 已切下 \(files.count) 个文件")
+        SoundFeedback.playSuccess()
         return true  // 吞掉 Finder 默认行为
     }
 
     /// ⌘V：若有剪切中的文件 → 移动到当前 Finder 目录，否则放行
     private func handlePaste() -> Bool {
-        guard !cutFiles.isEmpty else {
-            return false  // 不是剪切状态，正常粘贴
+        let decision = withLock { () -> [URL]? in
+            guard !cutFiles.isEmpty else { return nil }       // 非剪切状态，放行
+            guard !operationInProgress else { return [] }     // 移动进行中，吞掉防重复
+            operationInProgress = true
+            let files = cutFiles
+            cutFiles.removeAll()
+            return files
         }
 
-        let filesToMove = cutFiles
-        cutFiles.removeAll()
+        guard let filesToMove = decision else { return false }
+        if filesToMove.isEmpty { return true }
 
-        guard let destDir = readFinderInsertionLocation() else {
-            AppLog.app.error("FinderCut: 无法读取 Finder 当前目录")
-            return true
-        }
-
-        do {
-            try moveFiles(filesToMove, to: destDir)
-            AppLog.app.info("FinderCut: 已移动 \(filesToMove.count) 个文件到 \(destDir.path)")
-        } catch {
-            AppLog.app.error("FinderCut: 移动失败 \(error.localizedDescription)")
+        // 目标目录读取和文件移动放后台，回调里只保留"是否吞掉"的同步决策
+        Task.detached(priority: .utility) { [weak self] in
+            guard let self else { return }
+            do {
+                guard let destDir = self.readFinderInsertionLocation() else {
+                    throw NSError(domain: "FinderCut", code: 2,
+                                  userInfo: [NSLocalizedDescriptionKey: "无法读取 Finder 当前目录"])
+                }
+                let result = try self.moveFiles(filesToMove, to: destDir)
+                self.withLock { self.operationInProgress = false }
+                if result.failed.isEmpty {
+                    AppLog.app.info("FinderCut: 已移动 \(result.succeeded.count) 个文件到 \(destDir.path)")
+                } else {
+                    AppLog.app.error("FinderCut: 移动完成但有 \(result.failed.count) 个文件失败")
+                }
+            } catch {
+                self.withLock {
+                    self.cutFiles = filesToMove
+                    self.operationInProgress = false
+                }
+                AppLog.app.error("FinderCut: 移动失败 \(error.localizedDescription)，保留剪切状态")
+            }
         }
         return true
     }
@@ -238,30 +386,31 @@ final class FinderCutManager {
 
     // MARK: - 文件移动
 
-    /// 用 FileManager 移动文件到目标目录
-    private func moveFiles(_ files: [URL], to destDir: URL) throws {
+    /// 用 FileManager 移动文件到目标目录，返回成功/失败汇总
+    private func moveFiles(_ files: [URL], to destDir: URL) throws -> (succeeded: [URL], failed: [URL]) {
         let fm = FileManager.default
-
-        // 确保目标存在
         var isDir: ObjCBool = false
-        if !fm.fileExists(atPath: destDir.path, isDirectory: &isDir) || !isDir.boolValue {
-            AppLog.app.error("FinderCut: 目标不是目录 \(destDir.path)")
-            return
+        guard fm.fileExists(atPath: destDir.path, isDirectory: &isDir), isDir.boolValue else {
+            throw NSError(domain: "FinderCut", code: 1, userInfo: [NSLocalizedDescriptionKey: "目标不是目录"])
         }
 
+        var succeeded: [URL] = []
+        var failed: [URL] = []
         for file in files {
-            // 如果源就在目标目录内（同目录剪切再粘贴），跳过
             if file.deletingLastPathComponent() == destDir {
+                succeeded.append(file)
                 continue
             }
-
             let destPath = uniqueDestPath(for: file, in: destDir)
             do {
                 try fm.moveItem(at: file, to: destPath)
+                succeeded.append(file)
             } catch {
+                failed.append(file)
                 AppLog.app.warning("FinderCut: 移动 \(file.lastPathComponent) 失败: \(error.localizedDescription)")
             }
         }
+        return (succeeded, failed)
     }
 
     /// 在目标目录内为文件生成不冲突的目标路径
