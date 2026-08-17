@@ -212,7 +212,7 @@ snippetVM.onPasteRequested = { [weak self] content in
         setupKeyboardMonitor()
     }
 
-    /// 键盘导航：面板打开时 ↑↓ 选中、回车粘贴、Esc 关闭
+    /// 键盘导航：面板打开时 ↑↓ 选中、←→ 翻页、回车粘贴、Esc 关闭
     private func setupKeyboardMonitor() {
         NSEvent.addLocalMonitorForEvents(matching: .keyDown) { [weak self] event in
             guard let self = self, self.panel.isKeyWindow else { return event }
@@ -235,6 +235,16 @@ snippetVM.onPasteRequested = { [weak self] content in
                 return nil
             case 126: // ↑
                 self.historyVM.selectPrev()
+                return nil
+            case 123, 124: // ← → 翻页
+                // 搜索框编辑中（firstResponder 是 field editor 的 NSTextView）时放行，
+                // 让 ← → 正常移动文本光标
+                if self.panel.firstResponder is NSTextView { return event }
+                if event.keyCode == 123 {
+                    self.historyVM.prevPage()
+                } else {
+                    self.historyVM.nextPage()
+                }
                 return nil
             case 36:  // Return
                 self.historyVM.pasteSelected()
@@ -315,6 +325,8 @@ snippetVM.onPasteRequested = { [weak self] content in
         positionAtMouse(panel: panel)
         panel.makeKeyAndOrderFront(nil)
         NSApp.activate(ignoringOtherApps: true)
+        // 每次呼出都是全新会话：清空上次残留的搜索条件
+        historyVM.searchText = ""
         historyVM.loadAll()
     }
 

@@ -16,8 +16,8 @@ struct HistoryListRow: View {
 
     var body: some View {
         HStack(spacing: 10) {
-            // 序号
-            Text("\(index == 9 ? 0 : index + 1)")
+            // 序号（1-10；第 10 条快捷键仍是 ⌘0，但序号按直觉显示 10）
+            Text("\(index + 1)")
                 .font(.system(size: 12, weight: .semibold).monospacedDigit())
                 .foregroundStyle(isSelected ? .primary : .tertiary)
                 .frame(width: 16, height: 20)

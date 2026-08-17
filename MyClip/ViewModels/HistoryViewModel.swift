@@ -45,8 +45,15 @@ final class HistoryViewModel: ObservableObject {
     // MARK: - 分页计算
 
     var totalPages: Int { max(1, (totalCount + pageSize - 1) / pageSize) }
-    var canPrev: Bool { currentPage > 0 }
-    var canNext: Bool { (currentPage + 1) * pageSize < totalCount }
+
+    /// 是否处于搜索/筛选模式（该模式结果一次取回、不分页）
+    private var isFiltering: Bool {
+        !searchText.trimmingCharacters(in: .whitespaces).isEmpty || selectedType != nil
+    }
+
+    // 筛选模式下禁止翻页：totalCount 是未筛选总数，翻页会跳出筛选上下文
+    var canPrev: Bool { !isFiltering && currentPage > 0 }
+    var canNext: Bool { !isFiltering && (currentPage + 1) * pageSize < totalCount }
 
     func nextPage() { if canNext { currentPage += 1; reload() } }
     func prevPage() { if canPrev { currentPage -= 1; reload() } }
@@ -56,7 +63,13 @@ final class HistoryViewModel: ObservableObject {
     func selectNext() {
         guard !items.isEmpty else { return }
         if let idx = selectedIndex {
-            selectedIndex = min(idx + 1, items.count - 1)
+            if idx + 1 < items.count {
+                selectedIndex = idx + 1
+            } else if canNext {
+                // 已到最后一条且还有下一页：↓ 翻到下一页（reload 会把选中重置到第 0 条）。
+                // canNext 已内置"筛选模式禁止翻页"的守卫。
+                nextPage()
+            }
         } else {
             selectedIndex = 0
         }
