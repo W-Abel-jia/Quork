@@ -8,6 +8,9 @@ final class SnippetViewModel: ObservableObject {
     @Published private(set) var snippets: [ClipSnippet] = []
     @Published var searchText: String = ""
 
+    // 键盘选中（主面板 Tab 内 ↑↓ 导航）
+    @Published var selectedIndex: Int? = nil
+
     private let store: ClipboardStore
     private var cancellables = Set<AnyCancellable>()
 
@@ -30,11 +33,39 @@ final class SnippetViewModel: ObservableObject {
             guard let self else { return }
             do {
                 let result = try store.loadSnippets()
-                await MainActor.run { self.snippets = result }
+                await MainActor.run {
+                    self.snippets = result
+                    self.selectedIndex = result.isEmpty ? nil : 0
+                }
             } catch {
                 AppLog.ui.error("加载模板失败: \(error.localizedDescription)")
             }
         }
+    }
+
+    // MARK: - 键盘导航
+
+    func selectNext() {
+        guard !snippets.isEmpty else { return }
+        if let idx = selectedIndex {
+            selectedIndex = min(idx + 1, snippets.count - 1)
+        } else {
+            selectedIndex = 0
+        }
+    }
+
+    func selectPrev() {
+        guard !snippets.isEmpty else { return }
+        if let idx = selectedIndex, idx > 0 {
+            selectedIndex = idx - 1
+        } else {
+            selectedIndex = 0
+        }
+    }
+
+    func pasteSelected() {
+        guard let idx = selectedIndex, idx < snippets.count else { return }
+        paste(snippets[idx])
     }
 
     private func filterSnippets() {
@@ -46,6 +77,7 @@ final class SnippetViewModel: ObservableObject {
                 $0.title.localizedCaseInsensitiveContains(trimmed)
                 || $0.content.localizedCaseInsensitiveContains(trimmed)
             }
+            selectedIndex = snippets.isEmpty ? nil : 0
         }
     }
 

@@ -1,7 +1,10 @@
 import SwiftUI
 
-/// 快捷回复模板面板
-struct SnippetPanel: View {
+/// 快捷回复模板列表（嵌入主面板的 snippets Tab）
+///
+/// 独立 SnippetPanel 已并入主面板（⑥）：本视图自包含搜索栏、添加 sheet、
+/// 列表与键盘选中态，由 MainWindow 按 activeTab 嵌入。
+struct SnippetListView: View {
     @ObservedObject var viewModel: SnippetViewModel
     @State private var showAddSheet = false
     @State private var newTitle = ""
@@ -9,67 +12,85 @@ struct SnippetPanel: View {
 
     var body: some View {
         VStack(spacing: 0) {
-            // 标题
-            HStack {
-                Text("快捷回复")
-                    .font(.system(size: 14, weight: .medium))
-                Spacer()
+            // 搜索栏 + 添加按钮
+            HStack(spacing: 6) {
+                SearchBar(text: $viewModel.searchText)
                 Button {
                     showAddSheet = true
                 } label: {
                     Image(systemName: "plus")
-                        .font(.system(size: 13, weight: .medium))
+                        .font(.system(size: 12, weight: .medium))
+                        .frame(width: 24, height: 24)
+                        .contentShape(Rectangle())
                 }
                 .buttonStyle(.plain)
+                .help("添加模板")
             }
             .padding(.horizontal, 12)
-            .padding(.vertical, 8)
-
-            // 搜索栏
-            SearchBar(text: $viewModel.searchText)
-                .padding(.horizontal, 12)
-                .padding(.bottom, 8)
+            .padding(.bottom, 8)
 
             Divider()
 
             // 模板列表
             if viewModel.snippets.isEmpty {
-                VStack(spacing: 8) {
-                    Image(systemName: "text.bubble")
-                        .font(.system(size: 28))
-                        .foregroundStyle(.tertiary)
-                    Text("还没有模板")
-                        .font(.system(size: 13))
-                        .foregroundStyle(.secondary)
-                    Text("点右上角 + 添加")
-                        .font(.system(size: 11))
-                        .foregroundStyle(.tertiary)
-                }
-                .frame(maxWidth: .infinity, maxHeight: .infinity)
-                .padding(.vertical, 30)
+                emptyState
             } else {
-                ScrollView {
-                    LazyVStack(spacing: 0) {
-                        ForEach(viewModel.snippets) { snippet in
-                            SnippetRow(snippet: snippet) {
-                                viewModel.paste(snippet)
-                            } onDelete: {
-                                viewModel.delete(snippet)
-                            }
-                            Divider().padding(.leading, 12)
-                        }
-                    }
-                }
+                listContent
             }
         }
-        .frame(minWidth: 380, minHeight: 360)
-        .background(.regularMaterial)
         .sheet(isPresented: $showAddSheet) {
             addSheet
         }
         .onAppear {
             viewModel.loadAll()
         }
+    }
+
+    // MARK: - 列表
+
+    private var listContent: some View {
+        ScrollView {
+            ScrollViewReader { proxy in
+                LazyVStack(spacing: 0) {
+                    ForEach(Array(viewModel.snippets.enumerated()), id: \.element.id) { index, snippet in
+                        SnippetRow(
+                            snippet: snippet,
+                            index: index,
+                            isSelected: viewModel.selectedIndex == index
+                        ) {
+                            viewModel.paste(snippet)
+                        } onDelete: {
+                            viewModel.delete(snippet)
+                        }
+                        .id(snippet.id)
+                        Divider().padding(.leading, 48)
+                    }
+                }
+                .onChange(of: viewModel.selectedIndex) { idx in
+                    if let idx, idx < viewModel.snippets.count {
+                        withAnimation(.easeOut(duration: 0.15)) {
+                            proxy.scrollTo(viewModel.snippets[idx].id, anchor: .center)
+                        }
+                    }
+                }
+            }
+        }
+    }
+
+    private var emptyState: some View {
+        VStack(spacing: 8) {
+            Image(systemName: "text.bubble")
+                .font(.system(size: 28))
+                .foregroundStyle(.tertiary)
+            Text(viewModel.searchText.isEmpty ? "还没有模板" : "没有匹配的模板")
+                .font(.system(size: 13))
+                .foregroundStyle(.secondary)
+            Text(viewModel.searchText.isEmpty ? "点右上角 + 添加" : "换个关键词")
+                .font(.system(size: 11))
+                .foregroundStyle(.tertiary)
+        }
+        .frame(maxWidth: .infinity, maxHeight: .infinity)
+        .padding(.vertical, 30)
     }
 
     // MARK: - 添加模板 sheet
@@ -115,11 +136,21 @@ struct SnippetPanel: View {
 /// 单条模板行
 private struct SnippetRow: View {
     let snippet: ClipSnippet
+    let index: Int
+    let isSelected: Bool
     let onPaste: () -> Void
     let onDelete: () -> Void
 
+    @State private var isHovering = false
+
     var body: some View {
         HStack(spacing: 10) {
+            // 序号（⌘数字快速粘贴提示，与历史列表一致）
+            Text("\(index + 1)")
+                .font(.system(size: 12, weight: .semibold).monospacedDigit())
+                .foregroundStyle(isSelected ? .primary : .tertiary)
+                .frame(width: 16, height: 20)
+
             Image(systemName: "text.quote")
                 .font(.system(size: 14))
                 .foregroundStyle(.tint)
@@ -139,7 +170,13 @@ private struct SnippetRow: View {
         }
         .padding(.horizontal, 12)
         .padding(.vertical, 8)
+        .background(
+            isSelected
+                ? Color.accentColor.opacity(0.2)
+                : (isHovering ? Color.primary.opacity(0.06) : Color.clear)
+        )
         .contentShape(Rectangle())
+        .onHover { isHovering = $0 }
         .contextMenu {
             Button("粘贴") { onPaste() }
             Divider()

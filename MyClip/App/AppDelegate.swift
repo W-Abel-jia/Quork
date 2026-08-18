@@ -25,10 +25,11 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate {
     // MARK: - UI 组件
 
     private var statusItem: NSStatusItem!
-    private var panel: NSPanel!
-    private var snippetPanel: NSPanel!
-    private var settingsWindow: NSWindow?
-    private var previousApp: NSRunningApplication?
+    // panel / settingsWindow / previousApp 供 AppDelegate+Panel.swift / +Keyboard.swift
+    // 扩展访问（private 是文件级作用域，跨文件扩展需 internal）
+    var panel: NSPanel!
+    var settingsWindow: NSWindow?
+    var previousApp: NSRunningApplication?
 
     /// 打开外部窗口（系统设置等）时设为 true，跳过一次失焦自动隐藏
     var suppressAutoHide = false
@@ -56,7 +57,6 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate {
 
         setupStatusBar()
         setupPanel()
-        setupSnippetPanel()
         setupHotkey()
         // 首次启动需取得"记录剪贴板"同意；拒绝则不启动监控（仍可用 Finder 剪切/热键等其余功能）
         if requestConsentIfNeeded() {
@@ -81,14 +81,13 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate {
             }
         }
         // 快捷回复：写入剪贴板 + 隐藏 + 自动粘贴
-snippetVM.onPasteRequested = { [weak self] content in
+        snippetVM.onPasteRequested = { [weak self] content in
             guard let self = self else { return }
             DispatchQueue.main.async {
                 NSPasteboard.general.clearContents()
                 NSPasteboard.general.setString(content, forType: .string)
                 // 写完后对齐监控 lastChangeCount，避免误记（替代旧的 suppressNextCapture）
                 self.monitor.absorbChangeCount()
-                self.hideSnippetPanel()
                 self.hidePanelAndPaste()
             }
         }
@@ -142,7 +141,7 @@ snippetVM.onPasteRequested = { [weak self] content in
         }
 
         let menu = NSMenu()
-        menu.addItem(withTitle: "打开 Quork", action: #selector(togglePanel), keyEquivalent: "")
+        menu.addItem(withTitle: "打开 Quork", action: #selector(togglePanelAction), keyEquivalent: "")
         menu.addItem(.separator())
         menu.addItem(withTitle: "设置…", action: #selector(openSettings), keyEquivalent: ",")
         menu.addItem(.separator())
@@ -187,288 +186,15 @@ snippetVM.onPasteRequested = { [weak self] content in
         NSApp.activate(ignoringOtherApps: true)
     }
 
-    // MARK: - 主窗口（浮动面板）
-
-    private func setupPanel() {
-        let hostingView = NSHostingView(
-            rootView: MainWindow(viewModel: historyVM, permissions: permissions)
-        )
-
-        let panel = NSPanel(
-            contentRect: NSRect(x: 0, y: 0, width: 440, height: 420),
-            styleMask: [.titled, .fullSizeContentView, .resizable],
-            backing: .buffered,
-            defer: false
-        )
-        panel.titleVisibility = .hidden
-        panel.titlebarAppearsTransparent = true
-        panel.isMovableByWindowBackground = true
-        panel.level = .floating
-        panel.collectionBehavior = [.canJoinAllSpaces, .fullScreenAuxiliary]
-        panel.isReleasedWhenClosed = false
-        panel.contentView = hostingView
-        panel.delegate = self
-        self.panel = panel
-        setupKeyboardMonitor()
-    }
-
-    /// 键盘导航：面板打开时 ↑↓ 选中、←→ 翻页、回车粘贴、Esc 关闭
-    private func setupKeyboardMonitor() {
-        NSEvent.addLocalMonitorForEvents(matching: .keyDown) { [weak self] event in
-            guard let self = self, self.panel.isKeyWindow else { return event }
-
-            // ⌘+数字 快速粘贴（⌘1-⌘9 对应 1-9 条，⌘0 对应第 10 条）
-            if event.modifierFlags.contains(.command),
-               let char = event.characters?.first,
-               let num = char.wholeNumberValue,
-               (1...9).contains(num) || num == 0 {
-                let index = num == 0 ? 9 : num - 1
-                if index < self.historyVM.items.count {
-                    self.historyVM.copyAndPaste(self.historyVM.items[index])
-                }
-                return nil
-            }
-
-            switch event.keyCode {
-            case 125: // ↓
-                self.historyVM.selectNext()
-                return nil
-            case 126: // ↑
-                self.historyVM.selectPrev()
-                return nil
-            case 123, 124: // ← → 翻页
-                // 搜索框编辑中（firstResponder 是 field editor 的 NSTextView）时放行，
-                // 让 ← → 正常移动文本光标
-                if self.panel.firstResponder is NSTextView { return event }
-                if event.keyCode == 123 {
-                    self.historyVM.prevPage()
-                } else {
-                    self.historyVM.nextPage()
-                }
-                return nil
-            case 36:  // Return
-                self.historyVM.pasteSelected()
-                return nil
-            case 49:  // Space：预览开关（QuickLook 风格）
-                // 搜索框编辑中放行，让空格正常输入
-                if self.panel.firstResponder is NSTextView { return event }
-                self.historyVM.togglePreview()
-                return nil
-            case 53:  // Esc：先关预览，再关面板
-                if self.historyVM.isPreviewing {
-                    self.historyVM.closePreview()
-                } else {
-                    self.hidePanel()
-                }
-                return nil
-            default:
-                return event
-            }
-        }
-    }
-
-    @objc func togglePanel() {
-        // 只有"可见且是 key"才算真正打开着；
-        // isVisible 但不是 key 的残留状态（激活失败/跨 Space）应重新展示而不是误隐藏
-        if panel.isVisible && panel.isKeyWindow {
-            hidePanel()
-        } else {
-            showPanel()
-        }
-    }
-
-    // MARK: - Snippet 面板
-
-    private func setupSnippetPanel() {
-        let hostingView = NSHostingView(
-            rootView: SnippetPanel(viewModel: snippetVM)
-        )
-
-        let panel = NSPanel(
-            contentRect: NSRect(x: 0, y: 0, width: 400, height: 440),
-            styleMask: [.titled, .fullSizeContentView, .resizable],
-            backing: .buffered,
-            defer: false
-        )
-        panel.titleVisibility = .hidden
-        panel.titlebarAppearsTransparent = true
-        panel.isMovableByWindowBackground = true
-        panel.level = .floating
-        panel.collectionBehavior = [.canJoinAllSpaces, .fullScreenAuxiliary]
-        panel.isReleasedWhenClosed = false
-        panel.contentView = hostingView
-        panel.delegate = self
-        self.snippetPanel = panel
-    }
-
-    @objc func toggleSnippetPanel() {
-        if snippetPanel.isVisible {
-            hideSnippetPanel()
-        } else {
-            showSnippetPanel()
-        }
-    }
-
-    func showSnippetPanel() {
-        // 两个面板互斥，避免快捷回复面板残留遮挡剪贴板面板
-        if panel.isVisible { panel.orderOut(nil) }
-        previousApp = NSWorkspace.shared.frontmostApplication
-        positionAtMouse(panel: snippetPanel)
-        snippetPanel.makeKeyAndOrderFront(nil)
-        NSApp.activate(ignoringOtherApps: true)
-        snippetVM.loadAll()
-    }
-
-    func hideSnippetPanel() {
-        snippetPanel.orderOut(nil)
-    }
-
-    func showPanel() {
-        // 如果设置窗口还开着，先关掉，避免它抢焦点导致面板立即隐藏
-        if let sw = settingsWindow, sw.isVisible {
-            sw.orderOut(nil)
-        }
-        // 两个面板互斥：快捷回复面板可能因失焦未正确关闭而残留
-        if snippetPanel.isVisible { snippetPanel.orderOut(nil) }
-        previousApp = NSWorkspace.shared.frontmostApplication
-        positionAtMouse(panel: panel)
-        panel.makeKeyAndOrderFront(nil)
-        NSApp.activate(ignoringOtherApps: true)
-        // 每次呼出都是全新会话：清空上次残留的搜索条件和预览
-        historyVM.closePreview()
-        historyVM.searchText = ""
-        historyVM.loadAll()
-    }
-
-    func hidePanel() {
-        panel.orderOut(nil)
-        // 强制让 Quork 不再 active，把焦点交还给呼出前的 App
-        NSApp.deactivate()
-        activatePreviousApp()
-    }
-
-    /// 隐藏面板后自动模拟 Cmd+V 粘贴到目标 App
-    func hidePanelAndPaste() {
-        let target = previousApp
-        let targetPID = target?.processIdentifier
-
-        panel.orderOut(nil)
-        NSApp.deactivate()
-        activatePreviousApp()
-
-        // 延迟等 App A 完全获得焦点，再模拟 Cmd+V
-        DispatchQueue.main.asyncAfter(deadline: .now() + 0.3) { [weak self] in
-            let front = NSWorkspace.shared.frontmostApplication
-            AppLog.app.debug("焦点确认: 当前=\(front?.localizedName ?? "?") 目标=\(target?.localizedName ?? "?")")
-            self?.simulatePaste(targetPID: targetPID)
-        }
-    }
-
-    /// 激活之前的 App（兼容 macOS 13/14+）
-    private func activatePreviousApp() {
-        guard let app = previousApp else { return }
-        if #available(macOS 14.0, *) {
-            app.activate(options: .activateAllWindows)
-        } else {
-            app.activate()
-        }
-        previousApp = nil
-    }
-
-    /// 用 CGEvent 模拟 Cmd+V，直接 post 到目标进程 PID
-    private func simulatePaste(targetPID: pid_t?) {
-        // 权限检查
-        let trusted = AXIsProcessTrusted()
-        AppLog.app.debug("辅助功能权限: \(trusted ? "已授权" : "未授权")")
-        guard trusted else {
-            AppLog.app.error("缺少辅助功能权限，无法模拟按键。请在系统设置中授权 Quork")
-            return
-        }
-
-        let source = CGEventSource(stateID: .combinedSessionState)
-        guard let source = source else {
-            AppLog.app.error("无法创建 CGEventSource")
-            return
-        }
-
-        // virtualKey 0x09 = V
-        let keyDown = CGEvent(keyboardEventSource: source, virtualKey: 0x09, keyDown: true)
-        keyDown?.flags = .maskCommand
-
-        let keyUp = CGEvent(keyboardEventSource: source, virtualKey: 0x09, keyDown: false)
-        keyUp?.flags = .maskCommand
-
-        if let pid = targetPID {
-            // 直接发给目标进程，不依赖当前焦点
-            keyDown?.postToPid(pid)
-            // keyDown 和 keyUp 之间加 20ms 间隔
-            DispatchQueue.main.asyncAfter(deadline: .now() + 0.02) {
-                keyUp?.postToPid(pid)
-            }
-            AppLog.app.debug("已通过 PID=\(pid) 发送 Cmd+V")
-        } else {
-            keyDown?.post(tap: .cghidEventTap)
-            DispatchQueue.main.asyncAfter(deadline: .now() + 0.02) {
-                keyUp?.post(tap: .cghidEventTap)
-            }
-            AppLog.app.debug("已通过 HID 发送 Cmd+V")
-        }
-    }
-
-    /// 窗口失焦自动隐藏（剪贴板工具典型行为）
-    /// 两个面板共用这个 delegate 回调，必须隐藏"失焦的那个"，而不是一律隐藏主面板——
-    /// 否则快捷回复面板失焦后永远不会被关闭，一直残留在屏幕上。
-    func windowDidResignKey(_ notification: Notification) {
-        DispatchQueue.main.asyncAfter(deadline: .now() + 0.15) { [weak self] in
-            guard let self, let window = notification.object as? NSWindow else { return }
-            guard !window.isKeyWindow, window.isVisible else { return }
-            // 打开外部窗口（系统设置等）时跳过一次
-            if self.suppressAutoHide {
-                self.suppressAutoHide = false
-                return
-            }
-            if window === self.panel {
-                self.hidePanel()
-            } else if window === self.snippetPanel {
-                self.hideSnippetPanel()
-            }
-        }
-    }
-
-    /// 面板定位在鼠标光标附近（优先上方，放不下则下方）
-    /// 必须用"鼠标所在的屏幕"做边界收敛——NSScreen.main 是 key window 所在屏，
-    /// 多屏/部分应用前台时会把面板收敛到另一台显示器的坐标外，表现为"面板弹不出来"。
-    private func positionAtMouse(panel: NSPanel) {
-        let mouse = NSEvent.mouseLocation
-        let mouseScreen = NSScreen.screens.first(where: { $0.frame.contains(mouse) })
-        guard let screen = mouseScreen ?? NSScreen.main else { return }
-        let panelSize = panel.frame.size
-
-        var x = mouse.x - panelSize.width / 2
-        // 默认放鼠标上方 8px
-        var y = mouse.y - 8 - panelSize.height
-
-        // 水平边界
-        if x < screen.visibleFrame.minX { x = screen.visibleFrame.minX }
-        if x + panelSize.width > screen.visibleFrame.maxX {
-            x = screen.visibleFrame.maxX - panelSize.width
-        }
-        // 上方放不下则放下方
-        if y < screen.visibleFrame.minY {
-            y = mouse.y + 8
-        }
-
-        panel.setFrameOrigin(NSPoint(x: x, y: y))
-    }
-
     // MARK: - 热键
 
     private func setupHotkey() {
         hotkeyManager.registerToggle { [weak self] in
-            DispatchQueue.main.async { self?.togglePanel() }
+            DispatchQueue.main.async { self?.togglePanel(tab: .history) }
         }
+        // 快捷回复热键：打开主面板并切到快捷回复 Tab（独立面板已并入主面板）
         hotkeyManager.registerSnippetToggle { [weak self] in
-            DispatchQueue.main.async { self?.toggleSnippetPanel() }
+            DispatchQueue.main.async { self?.togglePanel(tab: .snippets) }
         }
     }
 

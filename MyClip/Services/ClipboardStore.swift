@@ -158,12 +158,15 @@ final class ClipboardStore: @unchecked Sendable {
     }
 
     /// 搜索（preview 字段 LIKE）
-    func search(keyword: String, type: ClipboardItemType? = nil, limit: Int = AppConstants.maxItems, offset: Int = 0) throws -> [ClipboardItem] {
+    func search(keyword: String, type: ClipboardItemType? = nil, favoriteOnly: Bool = false, limit: Int = AppConstants.maxItems, offset: Int = 0) throws -> [ClipboardItem] {
         let pattern = "%\(keyword)%"
         return try dbPool.read { db in
             var request = ClipboardItem.filter(Column("preview").like(pattern))
             if let type = type {
                 request = request.filter(Column("type") == type.rawValue)
+            }
+            if favoriteOnly {
+                request = request.filter(Column("is_favorite") == true)
             }
             return try request
                 .order(Column("is_favorite").desc, Column("timestamp").desc)
@@ -173,11 +176,25 @@ final class ClipboardStore: @unchecked Sendable {
     }
 
     /// 按类型筛选
-    func loadByType(_ type: ClipboardItemType, limit: Int = AppConstants.maxItems, offset: Int = 0) throws -> [ClipboardItem] {
+    func loadByType(_ type: ClipboardItemType, favoriteOnly: Bool = false, limit: Int = AppConstants.maxItems, offset: Int = 0) throws -> [ClipboardItem] {
+        try dbPool.read { db in
+            var request = ClipboardItem.filter(Column("type") == type.rawValue)
+            if favoriteOnly {
+                request = request.filter(Column("is_favorite") == true)
+            }
+            return try request
+                .order(Column("is_favorite").desc, Column("timestamp").desc)
+                .limit(limit, offset: offset)
+                .fetchAll(db)
+        }
+    }
+
+    /// 只看收藏（按时间倒序）
+    func loadFavorites(limit: Int = AppConstants.maxItems, offset: Int = 0) throws -> [ClipboardItem] {
         try dbPool.read { db in
             try ClipboardItem
-                .filter(Column("type") == type.rawValue)
-                .order(Column("is_favorite").desc, Column("timestamp").desc)
+                .filter(Column("is_favorite") == true)
+                .order(Column("timestamp").desc)
                 .limit(limit, offset: offset)
                 .fetchAll(db)
         }

@@ -3,6 +3,7 @@ import SwiftUI
 /// 主窗口内容
 struct MainWindow: View {
     @ObservedObject var viewModel: HistoryViewModel
+    @ObservedObject var snippetVM: SnippetViewModel
     @ObservedObject var permissions: PermissionsManager
 
     var body: some View {
@@ -12,23 +13,22 @@ struct MainWindow: View {
                 permissionBanner
             }
 
-            // 搜索栏 + 分页按钮（右侧紧凑）
-            HStack(spacing: 6) {
-                SearchBar(text: $viewModel.searchText)
-                paginationControl
+            // 历史 / 快捷回复 分段切换
+            Picker("", selection: $viewModel.activeTab) {
+                Text("历史").tag(PanelTab.history)
+                Text("快捷回复").tag(PanelTab.snippets)
             }
-            .padding(12)
+            .pickerStyle(.segmented)
+            .padding(.horizontal, 12)
+            .padding(.top, 10)
+            .padding(.bottom, 6)
+            .labelsHidden()
 
-            // 类型筛选
-            typeFilter
-
-            Divider()
-
-            // 历史列表
-            if viewModel.items.isEmpty {
-                emptyState
+            if viewModel.activeTab == .history {
+                historyContent
             } else {
-                listContent
+                SnippetListView(viewModel: snippetVM)
+                    .frame(maxHeight: .infinity)
             }
 
             Divider()
@@ -59,6 +59,31 @@ struct MainWindow: View {
     }
 
     // MARK: - 子视图
+
+    /// 历史 Tab 内容（搜索 + 筛选 + 列表）
+    private var historyContent: some View {
+        Group {
+            // 搜索栏 + 分页按钮（右侧紧凑）
+            HStack(spacing: 6) {
+                SearchBar(text: $viewModel.searchText)
+                paginationControl
+            }
+            .padding(.horizontal, 12)
+            .padding(.bottom, 8)
+
+            // 类型筛选
+            typeFilter
+
+            Divider()
+
+            // 历史列表
+            if viewModel.items.isEmpty {
+                emptyState
+            } else {
+                listContent
+            }
+        }
+    }
 
     private var permissionBanner: some View {
         HStack(spacing: 8) {
@@ -144,6 +169,10 @@ struct MainWindow: View {
 
     private var typeFilter: some View {
         HStack(spacing: 6) {
+            FilterChip(title: "收藏", systemImage: "star.fill",
+                       isSelected: viewModel.showFavoritesOnly) {
+                viewModel.showFavoritesOnly.toggle()
+            }
             FilterChip(title: "全部", isSelected: viewModel.selectedType == nil) {
                 viewModel.selectedType = nil
             }
@@ -187,15 +216,25 @@ struct MainWindow: View {
         }
     }
 
+    private var emptyStateTitle: String {
+        if viewModel.showFavoritesOnly { return "还没有收藏" }
+        return viewModel.searchText.isEmpty ? "还没有剪贴板记录" : "没有匹配的结果"
+    }
+
+    private var emptyStateHint: String {
+        if viewModel.showFavoritesOnly { return "右键或行星标收藏常用内容" }
+        return viewModel.searchText.isEmpty ? "复制点东西试试" : "换个关键词"
+    }
+
     private var emptyState: some View {
         VStack(spacing: 8) {
             Image(systemName: "clipboard")
                 .font(.system(size: 36))
                 .foregroundStyle(.tertiary)
-            Text(viewModel.searchText.isEmpty ? "还没有剪贴板记录" : "没有匹配的结果")
+            Text(emptyStateTitle)
                 .font(.system(size: 13))
                 .foregroundStyle(.secondary)
-            Text(viewModel.searchText.isEmpty ? "复制点东西试试" : "换个关键词")
+            Text(emptyStateHint)
                 .font(.system(size: 11))
                 .foregroundStyle(.tertiary)
         }
@@ -205,7 +244,9 @@ struct MainWindow: View {
 
     private var statusBar: some View {
         HStack(spacing: 8) {
-            Text("\(viewModel.items.count) 条记录")
+            Text(viewModel.activeTab == .history
+                 ? "\(viewModel.items.count) 条记录"
+                 : "\(snippetVM.snippets.count) 条模板")
                 .font(.system(size: 11))
                 .foregroundStyle(.secondary)
             Spacer()
@@ -222,12 +263,14 @@ struct MainWindow: View {
             }
             .buttonStyle(.plain)
 
-            Button("清空") {
-                viewModel.clearAll()
+            if viewModel.activeTab == .history {
+                Button("清空") {
+                    viewModel.clearAll()
+                }
+                .buttonStyle(.bordered)
+                .controlSize(.small)
+                .disabled(viewModel.items.isEmpty)
             }
-            .buttonStyle(.bordered)
-            .controlSize(.small)
-            .disabled(viewModel.items.isEmpty)
         }
         .padding(.horizontal, 12)
         .padding(.vertical, 6)
@@ -237,18 +280,25 @@ struct MainWindow: View {
 /// 筛选小芯片
 private struct FilterChip: View {
     let title: String
+    var systemImage: String? = nil
     let isSelected: Bool
     let action: () -> Void
 
     var body: some View {
         Button(action: action) {
-            Text(title)
-                .font(.system(size: 11))
-                .padding(.horizontal, 8)
-                .padding(.vertical, 4)
-                .background(isSelected ? Color.accentColor.opacity(0.2) : Color.clear,
-                            in: Capsule())
-                .foregroundStyle(isSelected ? .primary : .secondary)
+            HStack(spacing: 3) {
+                if let systemImage {
+                    Image(systemName: systemImage)
+                        .font(.system(size: 9))
+                }
+                Text(title)
+            }
+            .font(.system(size: 11))
+            .padding(.horizontal, 8)
+            .padding(.vertical, 4)
+            .background(isSelected ? Color.accentColor.opacity(0.2) : Color.clear,
+                        in: Capsule())
+            .foregroundStyle(isSelected ? .primary : .secondary)
         }
         .buttonStyle(.plain)
     }

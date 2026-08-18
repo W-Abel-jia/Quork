@@ -2,13 +2,23 @@ import Foundation
 import Combine
 import AppKit
 
+/// 主面板的分页 Tab
+enum PanelTab: Hashable {
+    case history
+    case snippets
+}
+
 /// 历史列表 ViewModel
 @MainActor
 final class HistoryViewModel: ObservableObject {
 
+    /// 当前激活的 Tab（历史 / 快捷回复）
+    @Published var activeTab: PanelTab = .history
+
     @Published private(set) var items: [ClipboardItem] = []
     @Published var searchText: String = ""
     @Published var selectedType: ClipboardItemType? = nil
+    @Published var showFavoritesOnly = false
     @Published private(set) var isLoading = false
 
     // 键盘选中
@@ -50,9 +60,11 @@ final class HistoryViewModel: ObservableObject {
 
     var totalPages: Int { max(1, (totalCount + pageSize - 1) / pageSize) }
 
-    /// 是否处于搜索/筛选模式（该模式结果一次取回、不分页）
+    /// 是否处于搜索/筛选/收藏模式（这些模式结果一次取回、不分页）
     private var isFiltering: Bool {
-        !searchText.trimmingCharacters(in: .whitespaces).isEmpty || selectedType != nil
+        !searchText.trimmingCharacters(in: .whitespaces).isEmpty
+            || selectedType != nil
+            || showFavoritesOnly
     }
 
     // 筛选模式下禁止翻页：totalCount 是未筛选总数，翻页会跳出筛选上下文
@@ -178,13 +190,21 @@ final class HistoryViewModel: ObservableObject {
                 self?.applyFilter(keyword: self?.searchText ?? "")
             }
             .store(in: &cancellables)
+
+        $showFavoritesOnly
+            .removeDuplicates()
+            .sink { [weak self] _ in
+                self?.applyFilter(keyword: self?.searchText ?? "")
+            }
+            .store(in: &cancellables)
     }
 
     private func applyFilter(keyword: String) {
-        // 搜索/筛选时不分页，重置为第 0 页取全部结果
+        // 搜索/筛选/收藏模式不分页，重置为第 0 页取全部结果
         currentPage = 0
         let size = pageSize
         let type = selectedType
+        let favoritesOnly = showFavoritesOnly
         let store = self.store
         requestGeneration += 1
         let gen = requestGeneration
@@ -194,7 +214,15 @@ final class HistoryViewModel: ObservableObject {
                 let result: [ClipboardItem]
                 let trimmed = keyword.trimmingCharacters(in: .whitespaces)
 
-                if trimmed.isEmpty && type == nil {
+                if favoritesOnly {
+                    if !trimmed.isEmpty {
+                        result = try store.search(keyword: trimmed, type: type, favoriteOnly: true)
+                    } else if let type {
+                        result = try store.loadByType(type, favoriteOnly: true)
+                    } else {
+                        result = try store.loadFavorites()
+                    }
+                } else if trimmed.isEmpty && type == nil {
                     result = try store.loadItems(limit: size, offset: 0)
                 } else if !trimmed.isEmpty {
                     result = try store.search(keyword: trimmed, type: type)
@@ -281,7 +309,16 @@ final class HistoryViewModel: ObservableObject {
             guard let self else { return }
             do {
                 try store.toggleFavorite(id: item.id)
-                await MainActor.run { self.reload() }
+                await MainActor.run {
+                    // 筛选/搜索/收藏模式下要按当前条件重新过滤——
+                    // 收藏模式下取消收藏，该条必须立即从列表消失；
+                    // 直接 reload() 会跳出筛选上下文（同时修复搜索态切收藏重置列表的旧问题）
+                    if self.isFiltering {
+                        self.applyFilter(keyword: self.searchText)
+                    } else {
+                        self.reload()
+                    }
+                }
             } catch {
                 AppLog.ui.error("收藏切换失败: \(error.localizedDescription)")
             }
