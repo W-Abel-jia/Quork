@@ -24,6 +24,7 @@ struct SettingsView: View {
     @AppStorage("launchAtLogin") private var launchAtLogin = false
     @AppStorage("soundEnabled") private var soundEnabled = true
     @AppStorage("soundName") private var soundName = "Tink"
+    @AppStorage("trimWhitespaceOnCopy") private var trimWhitespaceOnCopy = false
 
     @State private var maxItemsInput: String = ""
     @State private var autoCleanupInput: String = ""
@@ -108,6 +109,10 @@ struct SettingsView: View {
                     .onChange(of: launchAtLogin) { on in
                         updateLaunchAtLogin(on)
                     }
+                Toggle("复制历史时去除首尾空白", isOn: $trimWhitespaceOnCopy)
+                Text("Quork 历史只保存纯文本，粘贴永不携带字体/颜色等格式")
+                    .font(.system(size: 11))
+                    .foregroundStyle(.secondary)
             }
             Section("声音提示") {
                 Toggle("复制/剪切成功时播放提示音", isOn: $soundEnabled)

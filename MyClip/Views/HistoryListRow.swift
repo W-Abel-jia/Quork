@@ -13,6 +13,7 @@ struct HistoryListRow: View {
     @State private var isHoveringRow = false
     @State private var thumbnail: NSImage?
     @State private var fileIcon: NSImage?
+    @State private var sourceIcon: NSImage?
 
     var body: some View {
         HStack(spacing: 10) {
@@ -33,6 +34,16 @@ struct HistoryListRow: View {
                 .foregroundStyle(.primary)
                 .frame(maxWidth: .infinity, alignment: .leading)
 
+            // 来源 App 图标（仅新版 bundle id 格式能反查到图标；旧数据存的是 App 名，不显示）
+            if let sourceIcon {
+                Image(nsImage: sourceIcon)
+                    .resizable()
+                    .aspectRatio(contentMode: .fit)
+                    .frame(width: 14, height: 14)
+                    .opacity(0.6)
+                    .help(item.appSource ?? "")
+            }
+
             // 收藏按钮
             Button(action: onToggleFavorite) {
                 Image(systemName: item.isFavorite ? "star.fill" : "star")
@@ -49,7 +60,13 @@ struct HistoryListRow: View {
         .onHover { isHoveringRow = $0 }
         .help(tooltipText)
         .contextMenu {
-            Button("复制") { onCopy() }
+            // 文本类明示"纯文本"：Quork 入库时只存 .string，复制永不带格式
+            switch item.type {
+            case .text, .link, .code:
+                Button("复制为纯文本") { onCopy() }
+            default:
+                Button("复制") { onCopy() }
+            }
             Button(item.isFavorite ? "取消收藏" : "收藏") { onToggleFavorite() }
             Divider()
             Button("删除", role: .destructive) { onDelete() }
@@ -57,14 +74,19 @@ struct HistoryListRow: View {
         .onTapGesture(count: 2) { onPaste() }
         // 后台加载缩略图/文件图标；dataPath 变化（翻页/刷新复用 cell）时自动重载
         .task(id: item.dataPath) {
-            guard let path = item.dataPath else { return }
-            switch item.type {
-            case .image:
-                thumbnail = await ThumbnailCache.shared.loadThumbnail(forPath: path)
-            case .file:
-                fileIcon = await ThumbnailCache.shared.loadIcon(forPath: path)
-            default:
-                break
+            if let path = item.dataPath {
+                switch item.type {
+                case .image:
+                    thumbnail = await ThumbnailCache.shared.loadThumbnail(forPath: path)
+                case .file:
+                    fileIcon = await ThumbnailCache.shared.loadIcon(forPath: path)
+                default:
+                    break
+                }
+            }
+            // 来源图标：只对 bundle id 格式（含 "."）反查，旧格式（App 名）跳过
+            if sourceIcon == nil, let source = item.appSource, source.contains(".") {
+                sourceIcon = await ThumbnailCache.shared.loadAppIcon(forBundleID: source)
             }
         }
     }

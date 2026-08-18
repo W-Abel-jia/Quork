@@ -5,7 +5,8 @@ import AppKit
 /// HistoryListRow 的 body 在 hover、选中、翻页时都会重算，之前在 body 里直接
 /// NSImage(contentsOfFile:) + 缩放绘制，等于每次渲染都读盘解码一次，是面板
 /// 滑动/hover 卡顿的直接来源。现在 body 只查内存缓存，读盘解码全部放后台。
-final class ThumbnailCache {
+/// @unchecked Sendable：NSCache 自身线程安全，无其他可变状态。
+final class ThumbnailCache: @unchecked Sendable {
     static let shared = ThumbnailCache()
 
     /// key 前缀：img: 全尺寸图 / thumb: 100px 缩略图 / icon: 文件图标
@@ -27,6 +28,10 @@ final class ThumbnailCache {
 
     func cachedIcon(forPath path: String) -> NSImage? {
         cache.object(forKey: "icon:\(path)" as NSString)
+    }
+
+    func cachedAppIcon(forBundleID id: String) -> NSImage? {
+        cache.object(forKey: "appicon:\(id)" as NSString)
     }
 
     func storeImage(_ image: NSImage, forPath path: String) {
@@ -61,6 +66,37 @@ final class ThumbnailCache {
             DispatchQueue.global(qos: .userInitiated).async {
                 let icon = NSWorkspace.shared.icon(forFile: path)
                 self.cache.setObject(icon, forKey: "icon:\(path)" as NSString)
+                continuation.resume(returning: icon)
+            }
+        }
+    }
+
+    /// 后台读盘解码全尺寸图（预览面板用；缩略图请用 loadThumbnail）
+    func loadImage(forPath path: String) async -> NSImage? {
+        if let cached = cachedImage(forPath: path) { return cached }
+        return await withCheckedContinuation { continuation in
+            DispatchQueue.global(qos: .userInitiated).async {
+                let image = NSImage(contentsOfFile: path)
+                if let image {
+                    self.storeImage(image, forPath: path)
+                }
+                continuation.resume(returning: image)
+            }
+        }
+    }
+
+    /// 后台按 bundle id 反查 App 图标
+    func loadAppIcon(forBundleID id: String) async -> NSImage? {
+        if let cached = cachedAppIcon(forBundleID: id) { return cached }
+        return await withCheckedContinuation { continuation in
+            DispatchQueue.global(qos: .userInitiated).async {
+                var icon: NSImage?
+                if let url = NSWorkspace.shared.urlForApplication(withBundleIdentifier: id) {
+                    icon = NSWorkspace.shared.icon(forFile: url.path)
+                }
+                if let icon {
+                    self.cache.setObject(icon, forKey: "appicon:\(id)" as NSString)
+                }
                 continuation.resume(returning: icon)
             }
         }

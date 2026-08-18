@@ -45,7 +45,17 @@ struct MainWindow: View {
                     .transition(.move(edge: .bottom).combined(with: .opacity))
             }
         }
+        // 预览面板：全面板覆盖层，不新开窗口、不抢 key window
+        .overlay {
+            if let item = viewModel.previewItem {
+                ItemPreviewView(item: item) {
+                    viewModel.closePreview()
+                }
+                .transition(.opacity)
+            }
+        }
         .animation(.easeInOut(duration: 0.25), value: viewModel.showUndoToast)
+        .animation(.easeInOut(duration: 0.15), value: viewModel.previewItem)
     }
 
     // MARK: - 子视图

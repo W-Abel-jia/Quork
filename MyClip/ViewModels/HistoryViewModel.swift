@@ -14,6 +14,10 @@ final class HistoryViewModel: ObservableObject {
     // 键盘选中
     @Published var selectedIndex: Int? = nil
 
+    // 预览面板（QuickLook 风格，空格切换）
+    @Published var previewItem: ClipboardItem? = nil
+    var isPreviewing: Bool { previewItem != nil }
+
     // 分页
     @Published var currentPage = 0
     @Published private(set) var totalCount = 0
@@ -73,6 +77,7 @@ final class HistoryViewModel: ObservableObject {
         } else {
             selectedIndex = 0
         }
+        followPreviewToSelection()
     }
 
     func selectPrev() {
@@ -82,6 +87,28 @@ final class HistoryViewModel: ObservableObject {
         } else {
             selectedIndex = 0
         }
+        followPreviewToSelection()
+    }
+
+    // MARK: - 预览
+
+    /// 空格切换预览；预览打开时 ↑↓ 移动选中会联动更新预览内容（QuickLook 行为）
+    func togglePreview() {
+        if previewItem != nil {
+            previewItem = nil
+        } else if let idx = selectedIndex, idx < items.count {
+            previewItem = items[idx]
+        }
+    }
+
+    func closePreview() {
+        previewItem = nil
+    }
+
+    private func followPreviewToSelection() {
+        guard previewItem != nil,
+              let idx = selectedIndex, idx < items.count else { return }
+        previewItem = items[idx]
     }
 
     func pasteSelected() {
@@ -122,6 +149,7 @@ final class HistoryViewModel: ObservableObject {
                     self.totalCount = count
                     self.isLoading = false
                     self.selectedIndex = items.isEmpty ? nil : 0
+                    self.previewItem = nil
                 }
             } catch {
                 AppLog.ui.error("加载失败: \(error.localizedDescription)")
@@ -181,6 +209,7 @@ final class HistoryViewModel: ObservableObject {
                     guard self.requestGeneration == gen else { return }
                     self.items = result
                     self.totalCount = count
+                    self.previewItem = nil
                 }
             } catch {
                 AppLog.ui.error("筛选失败: \(error.localizedDescription)")
@@ -209,8 +238,13 @@ final class HistoryViewModel: ObservableObject {
 
         switch item.type {
         case .text, .link, .code:
+            // Quork 历史本就只存纯文本；"去除首尾空白"是用户可选的额外清理
+            var text = item.content
+            if UserDefaults.standard.bool(forKey: "trimWhitespaceOnCopy") {
+                text = text.trimmingCharacters(in: .whitespacesAndNewlines)
+            }
             pb.clearContents()
-            pb.setString(item.content, forType: .string)
+            pb.setString(text, forType: .string)
         case .image:
             // 优先用 ThumbnailCache 里已解码的全尺寸图（列表行加载时已缓存），
             // 未命中才同步解码——避免复制大图片时主线程读盘解码卡 UI。
@@ -273,6 +307,7 @@ final class HistoryViewModel: ObservableObject {
                 await MainActor.run {
                     self.lastDeletedItem = deletedItem
                     self.items.removeAll { $0.id == item.id }
+                    if self.previewItem?.id == item.id { self.previewItem = nil }
                     self.selectedIndex = self.items.isEmpty
                         ? nil
                         : min(self.selectedIndex ?? 0, self.items.count - 1)

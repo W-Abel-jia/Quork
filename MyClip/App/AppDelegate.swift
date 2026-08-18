@@ -249,8 +249,17 @@ snippetVM.onPasteRequested = { [weak self] content in
             case 36:  // Return
                 self.historyVM.pasteSelected()
                 return nil
-            case 53:  // Esc
-                self.hidePanel()
+            case 49:  // Space：预览开关（QuickLook 风格）
+                // 搜索框编辑中放行，让空格正常输入
+                if self.panel.firstResponder is NSTextView { return event }
+                self.historyVM.togglePreview()
+                return nil
+            case 53:  // Esc：先关预览，再关面板
+                if self.historyVM.isPreviewing {
+                    self.historyVM.closePreview()
+                } else {
+                    self.hidePanel()
+                }
                 return nil
             default:
                 return event
@@ -325,7 +334,8 @@ snippetVM.onPasteRequested = { [weak self] content in
         positionAtMouse(panel: panel)
         panel.makeKeyAndOrderFront(nil)
         NSApp.activate(ignoringOtherApps: true)
-        // 每次呼出都是全新会话：清空上次残留的搜索条件
+        // 每次呼出都是全新会话：清空上次残留的搜索条件和预览
+        historyVM.closePreview()
         historyVM.searchText = ""
         historyVM.loadAll()
     }

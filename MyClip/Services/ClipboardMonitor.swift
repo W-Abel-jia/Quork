@@ -199,7 +199,7 @@ final class ClipboardMonitor: ObservableObject {
 
         // 优先检查文件 URL（复制文件时剪贴板同时有文件名文本和文件 URL，必须先判 URL）
         if let urls = pb.readObjects(forClasses: [NSURL.self], options: nil) as? [URL], let url = urls.first {
-            let source = frontmostAppName()
+            let source = frontmostAppBundleID()
             let ext = url.pathExtension.lowercased()
 
             // 图片文件 → 按图片处理（读文件内容存缩略图，preview 用文件名）
@@ -217,7 +217,7 @@ final class ClipboardMonitor: ObservableObject {
 
         // 读文本
         if let text = pb.string(forType: .string), !text.isEmpty {
-            return ClipboardItem(text: text, appSource: frontmostAppName())
+            return ClipboardItem(text: text, appSource: frontmostAppBundleID())
         }
 
         // 读图片（截图等直接放入剪贴板的图片数据）
@@ -288,7 +288,7 @@ final class ClipboardMonitor: ObservableObject {
             return ClipboardItem(
                 imageDataPath: fileURL.path,
                 preview: "图片 \(Int(image.size.width))x\(Int(image.size.height))",
-                appSource: frontmostAppName()
+                appSource: frontmostAppBundleID()
             )
         } catch {
             AppLog.clipboard.error("图片存储失败: \(error.localizedDescription)")
@@ -296,7 +296,9 @@ final class ClipboardMonitor: ObservableObject {
         }
     }
 
-    private func frontmostAppName() -> String? {
-        NSWorkspace.shared.frontmostApplication?.localizedName
+    /// 来源 App 的 bundle id（存 appSource 字段，UI 据此反查图标展示）。
+    /// 历史数据存的是 localizedName，UI 层用"是否含 ."区分新旧格式做兼容。
+    private func frontmostAppBundleID() -> String? {
+        NSWorkspace.shared.frontmostApplication?.bundleIdentifier
     }
 }
