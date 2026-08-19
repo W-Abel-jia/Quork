@@ -138,7 +138,7 @@ final class HistoryViewModel: ObservableObject {
     /// 重新加载（保持当前搜索/筛选条件），用于面板呼出时
     func loadAll() {
         currentPage = 0
-        applyFilter(keyword: searchText)
+        applyFilter(keyword: searchText, type: selectedType, favoritesOnly: showFavoritesOnly)
     }
 
     func reload() {
@@ -176,35 +176,42 @@ final class HistoryViewModel: ObservableObject {
     // MARK: - 搜索绑定（防抖）
 
     private func setupSearchBinding() {
+        // 注意：@Published 的 $ 发布者是 willSet 语义——sink 执行时属性存储尚未更新，
+        // 闭包里再读 self.selectedType / self.showFavoritesOnly 会拿到旧值（筛选慢一拍的 bug）。
+        // 因此 sink 必须使用发布出来的新值显式传参。
         $searchText
             .removeDuplicates()
             .debounce(for: .seconds(AppConstants.searchDebounce), scheduler: RunLoop.main)
             .sink { [weak self] keyword in
-                self?.applyFilter(keyword: keyword)
+                guard let self else { return }
+                self.applyFilter(keyword: keyword, type: self.selectedType,
+                                 favoritesOnly: self.showFavoritesOnly)
             }
             .store(in: &cancellables)
 
         $selectedType
             .removeDuplicates()
-            .sink { [weak self] _ in
-                self?.applyFilter(keyword: self?.searchText ?? "")
+            .sink { [weak self] type in
+                guard let self else { return }
+                self.applyFilter(keyword: self.searchText, type: type,
+                                 favoritesOnly: self.showFavoritesOnly)
             }
             .store(in: &cancellables)
 
         $showFavoritesOnly
             .removeDuplicates()
-            .sink { [weak self] _ in
-                self?.applyFilter(keyword: self?.searchText ?? "")
+            .sink { [weak self] on in
+                guard let self else { return }
+                self.applyFilter(keyword: self.searchText, type: self.selectedType,
+                                 favoritesOnly: on)
             }
             .store(in: &cancellables)
     }
 
-    private func applyFilter(keyword: String) {
+    private func applyFilter(keyword: String, type: ClipboardItemType?, favoritesOnly: Bool) {
         // 搜索/筛选/收藏模式不分页，重置为第 0 页取全部结果
         currentPage = 0
         let size = pageSize
-        let type = selectedType
-        let favoritesOnly = showFavoritesOnly
         let store = self.store
         requestGeneration += 1
         let gen = requestGeneration
@@ -215,13 +222,10 @@ final class HistoryViewModel: ObservableObject {
                 let trimmed = keyword.trimmingCharacters(in: .whitespaces)
 
                 if favoritesOnly {
-                    if !trimmed.isEmpty {
-                        result = try store.search(keyword: trimmed, type: type, favoriteOnly: true)
-                    } else if let type {
-                        result = try store.loadByType(type, favoriteOnly: true)
-                    } else {
-                        result = try store.loadFavorites()
-                    }
+                    // 收藏与类型筛选互斥（chip 交互上排他），只与搜索词叠加
+                    result = trimmed.isEmpty
+                        ? try store.loadFavorites()
+                        : try store.search(keyword: trimmed, favoriteOnly: true)
                 } else if trimmed.isEmpty && type == nil {
                     result = try store.loadItems(limit: size, offset: 0)
                 } else if !trimmed.isEmpty {
@@ -314,7 +318,8 @@ final class HistoryViewModel: ObservableObject {
                     // 收藏模式下取消收藏，该条必须立即从列表消失；
                     // 直接 reload() 会跳出筛选上下文（同时修复搜索态切收藏重置列表的旧问题）
                     if self.isFiltering {
-                        self.applyFilter(keyword: self.searchText)
+                        self.applyFilter(keyword: self.searchText, type: self.selectedType,
+                                         favoritesOnly: self.showFavoritesOnly)
                     } else {
                         self.reload()
                     }

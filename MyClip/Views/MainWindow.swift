@@ -168,17 +168,26 @@ struct MainWindow: View {
     }
 
     private var typeFilter: some View {
+        // 收藏与类型筛选是互斥的 Tab 关系（与搜索词可叠加）：
+        // 选中态必须互斥展示，否则收藏开启时"全部"也亮着，看起来像两个都选中
         HStack(spacing: 6) {
             FilterChip(title: "收藏", systemImage: "star.fill",
                        isSelected: viewModel.showFavoritesOnly) {
                 viewModel.showFavoritesOnly.toggle()
+                if viewModel.showFavoritesOnly {
+                    viewModel.selectedType = nil
+                }
             }
-            FilterChip(title: "全部", isSelected: viewModel.selectedType == nil) {
+            FilterChip(title: "全部",
+                       isSelected: viewModel.selectedType == nil && !viewModel.showFavoritesOnly) {
                 viewModel.selectedType = nil
+                viewModel.showFavoritesOnly = false
             }
             ForEach(ClipboardItemType.allCases, id: \.self) { type in
-                FilterChip(title: type.displayName, isSelected: viewModel.selectedType == type) {
+                FilterChip(title: type.displayName,
+                           isSelected: viewModel.selectedType == type && !viewModel.showFavoritesOnly) {
                     viewModel.selectedType = viewModel.selectedType == type ? nil : type
+                    viewModel.showFavoritesOnly = false
                 }
             }
             Spacer()
@@ -294,6 +303,10 @@ private struct FilterChip: View {
                 Text(title)
             }
             .font(.system(size: 11))
+            // 面板变窄时 SwiftUI 会压缩 chip 让文字换行（"收藏"变竖排、图标顶到上方），
+            // lineLimit(1) + fixedSize 强制单行自适应，宁可溢出也不变形
+            .lineLimit(1)
+            .fixedSize()
             .padding(.horizontal, 8)
             .padding(.vertical, 4)
             .background(isSelected ? Color.accentColor.opacity(0.2) : Color.clear,
