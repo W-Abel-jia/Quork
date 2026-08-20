@@ -50,7 +50,7 @@ targets:
         NSAppleEventsUsageDescription: "Quork 需要控制 Finder 以实现文件剪切粘贴功能"
         # Sparkle：更新源。仓库尚无远程，待 GitHub 仓库建好后替换为真实地址
         # （同时更新 scripts/make_appcast.sh 里的 DOWNLOAD_URL_PREFIX）
-        SUFeedURL: "https://raw.githubusercontent.com/wujiayu/Quork/main/appcast.xml"
+        SUFeedURL: "https://raw.githubusercontent.com/W-Abel-jia/Quork/main/appcast.xml"
         SUPublicEDKey: "y3R7vxbwwNmljV8wzqq48Htwd96gmyx8s/aL5Uk1cIQ="
     settings:
       base:

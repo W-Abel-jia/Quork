@@ -33,5 +33,5 @@ macOS clipboard manager (SwiftUI, MVVM). Repo dir is `MyClip` but the built app/
 
 - 发布新版本：`scripts/build_dmg.sh` → `scripts/make_appcast.sh <版本> <build号> <dmg>` → 提交 `appcast.xml`；GitHub Release 建 `v<版本>` tag 并把 DMG 传为附件。
 - EdDSA 私钥在本机登录 Keychain（`generate_keys` 生成，勿泄露）；公钥在 `project.yml` 的 `SUPublicEDKey`。
-- `SUFeedURL` 和 `scripts/make_appcast.sh` 里的 `GITHUB_REPO` 目前是占位（仓库尚无远程），建好 GitHub 仓库后两处一起改成真实地址。
+- 更新源：GitHub 仓库 `W-Abel-jia/Quork`，appcast 走 raw 地址（`project.yml` 的 `SUFeedURL`），DMG 走 Release 附件（`scripts/make_appcast.sh` 的 `GITHUB_REPO`）。仓库必须保持 public，否则 Sparkle 拉不到 appcast。
 - 当前 ad-hoc 签名：他机首次安装被 Gatekeeper 拦属预期（待 Developer ID 公证解决）；每次更新后辅助功能权限会被重置，签名稳定后自动消失。

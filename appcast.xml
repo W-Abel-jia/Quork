@@ -4,10 +4,10 @@
     <title>Quork 更新</title>
     <item>
       <title>0.1.0</title>
-      <pubDate>Thu, 20 Aug 2026 14:31:28 +0800</pubDate>
+      <pubDate>Thu, 20 Aug 2026 18:24:14 +0800</pubDate>
       <sparkle:version>1</sparkle:version>
       <sparkle:shortVersionString>0.1.0</sparkle:shortVersionString>
-      <enclosure url="https://github.com/wujiayu/Quork/releases/download/v0.1.0/Quork-0.1.0.dmg" sparkle:edSignature="2vw+TDCdxqg8VtbjyOkNqyrZUdawCjmX16r3Y3uY4yYiWjATlCtCZqrNawQJtIZ5xlCxtVzbt1hpv0FkJfZlDg==" length="5569497" type="application/octet-stream"/>
+      <enclosure url="https://github.com/W-Abel-jia/Quork/releases/download/v0.1.0/Quork-0.1.0.dmg" sparkle:edSignature="mFiQZPkVS9GiLxGMywNdyMXlI+2qLnIBbXA/vw6Sufvwtiou2em5y9DeBtrPArs/zhV5A4CTFI9XVkSsmwnDDA==" length="5569624" type="application/octet-stream"/>
     </item>
   </channel>
 </rss>

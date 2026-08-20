@@ -20,7 +20,7 @@ BUILD="${2:?缺少 build 号}"
 DMG="${3:?缺少 dmg 路径}"
 
 # ↓↓↓ GitHub 仓库建好后改这里（与 project.yml 的 SUFeedURL 保持一致）↓↓↓
-GITHUB_REPO="wujiayu/Quork"
+GITHUB_REPO="W-Abel-jia/Quork"
 
 SPARKLE_VERSION="2.9.6"
 TOOLS_DIR="$HOME/.cache/quork-sparkle-tools"
