@@ -270,13 +270,20 @@ final class HistoryViewModel: ObservableObject {
 
         switch item.type {
         case .text, .link, .code:
-            // Quork 历史本就只存纯文本；"去除首尾空白"是用户可选的额外清理
+            // "去除首尾空白"是用户可选的额外清理
             var text = item.content
             if UserDefaults.standard.bool(forKey: "trimWhitespaceOnCopy") {
                 text = text.trimmingCharacters(in: .whitespacesAndNewlines)
             }
             pb.clearContents()
             pb.setString(text, forType: .string)
+            // "保留富文本格式"开启且记录含 RTF 时，追加 RTF 表示：
+            // 同一 pasteboard item 携带 纯文本+RTF 两种表示，
+            // 目标 App 支持富文本则还原格式，只收纯文本则自动降级
+            if UserDefaults.standard.bool(forKey: "preserveRichText"),
+               let rtf = item.rtfData {
+                pb.setData(rtf, forType: .rtf)
+            }
         case .image:
             // 优先用 ThumbnailCache 里已解码的全尺寸图（列表行加载时已缓存），
             // 未命中才同步解码——避免复制大图片时主线程读盘解码卡 UI。

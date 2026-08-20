@@ -25,6 +25,7 @@ struct SettingsView: View {
     @AppStorage("soundEnabled") private var soundEnabled = true
     @AppStorage("soundName") private var soundName = "Tink"
     @AppStorage("trimWhitespaceOnCopy") private var trimWhitespaceOnCopy = false
+    @AppStorage("preserveRichText") private var preserveRichText = false
 
     @State private var maxItemsInput: String = ""
     @State private var autoCleanupInput: String = ""
@@ -110,7 +111,10 @@ struct SettingsView: View {
                         updateLaunchAtLogin(on)
                     }
                 Toggle("复制历史时去除首尾空白", isOn: $trimWhitespaceOnCopy)
-                Text("Quork 历史只保存纯文本，粘贴永不携带字体/颜色等格式")
+                Toggle("保留富文本格式（字体、颜色）", isOn: $preserveRichText)
+                Text(preserveRichText
+                     ? "已开启：复制时同时记录格式，粘贴到 Pages/Word 等会还原字体颜色；只收纯文本的应用不受影响"
+                     : "默认只保存纯文本，粘贴永不携带字体/颜色等格式")
                     .font(.system(size: 11))
                     .foregroundStyle(.secondary)
             }

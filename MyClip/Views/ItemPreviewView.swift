@@ -78,13 +78,22 @@ struct ItemPreviewView: View {
 
     private var textContent: some View {
         ScrollView {
-            Text(item.content)
-                .font(item.type == .code
-                      ? .system(size: 12, design: .monospaced)
-                      : .system(size: 13))
-                .textSelection(.enabled)
-                .frame(maxWidth: .infinity, alignment: .leading)
-                .padding(12)
+            // 记录含 RTF 时按富文本渲染（还原字体/颜色），否则纯文本
+            if let rtf = item.rtfData,
+               let attr = NSAttributedString(rtf: rtf, documentAttributes: nil) {
+                Text(AttributedString(attr))
+                    .textSelection(.enabled)
+                    .frame(maxWidth: .infinity, alignment: .leading)
+                    .padding(12)
+            } else {
+                Text(item.content)
+                    .font(item.type == .code
+                          ? .system(size: 12, design: .monospaced)
+                          : .system(size: 13))
+                    .textSelection(.enabled)
+                    .frame(maxWidth: .infinity, alignment: .leading)
+                    .padding(12)
+            }
         }
         .frame(maxWidth: .infinity, maxHeight: .infinity)
     }

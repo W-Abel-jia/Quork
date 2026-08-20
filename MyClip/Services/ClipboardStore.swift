@@ -66,6 +66,15 @@ final class ClipboardStore: @unchecked Sendable {
                 t.column("sort_index", .integer).notNull().defaults(to: 0)
                 t.column("created_at", .datetime).notNull()
             }
+
+            // 既有库补列：rtf_data（富文本格式，可空 BLOB）
+            let columnNames = try db.columns(in: ClipboardItem.databaseTableName).map(\.name)
+            if !columnNames.contains("rtf_data") {
+                try db.alter(table: ClipboardItem.databaseTableName) { t in
+                    t.add(column: "rtf_data", .blob)
+                }
+                AppLog.store.info("迁移：items 表新增 rtf_data 列")
+            }
         }
         AppLog.store.info("数据库迁移完成")
     }

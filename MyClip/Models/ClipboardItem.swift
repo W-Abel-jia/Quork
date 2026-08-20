@@ -14,6 +14,8 @@ struct ClipboardItem: Identifiable, Codable, Equatable, FetchableRecord, Mutable
     var isFavorite: Bool
     var contentHash: String
     var appSource: String?
+    /// RTF 富文本数据（仅"保留富文本格式"开关开启且复制内容含格式时写入；随记录删除自动清理）
+    var rtfData: Data? = nil
 
     // MARK: - GRDB 列映射
 
@@ -27,6 +29,7 @@ struct ClipboardItem: Identifiable, Codable, Equatable, FetchableRecord, Mutable
         case isFavorite = "is_favorite"
         case contentHash = "hash"
         case appSource = "app_source"
+        case rtfData = "rtf_data"
     }
 
     // MARK: - 持久化键映射（显式下划线列名）
@@ -38,6 +41,7 @@ struct ClipboardItem: Identifiable, Codable, Equatable, FetchableRecord, Mutable
         case isFavorite = "is_favorite"
         case contentHash = "hash"
         case appSource = "app_source"
+        case rtfData = "rtf_data"
     }
 }
 
@@ -45,7 +49,7 @@ struct ClipboardItem: Identifiable, Codable, Equatable, FetchableRecord, Mutable
 
 extension ClipboardItem {
     /// 从文本创建
-    init(text: String, timestamp: Date = Date(), appSource: String? = nil) {
+    init(text: String, rtfData: Data? = nil, timestamp: Date = Date(), appSource: String? = nil) {
         // preview 把换行符拉平为空格，便于单行显示；content 保留原始换行，复制时恢复
         let normalized = text.replacingOccurrences(of: "\n", with: " ")
         let trimmed = normalized.trimmingCharacters(in: .whitespaces)
@@ -59,6 +63,7 @@ extension ClipboardItem {
         self.isFavorite = false
         self.contentHash = ClipboardItem.hash(of: text)
         self.appSource = appSource
+        self.rtfData = rtfData
     }
 
     /// 从图片创建（dataPath 指向磁盘文件）

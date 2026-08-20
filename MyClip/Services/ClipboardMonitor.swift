@@ -217,7 +217,11 @@ final class ClipboardMonitor: ObservableObject {
 
         // 读文本
         if let text = pb.string(forType: .string), !text.isEmpty {
-            return ClipboardItem(text: text, appSource: frontmostAppBundleID())
+            // "保留富文本格式"开关开启时，同时抓取 RTF 表示（字体/颜色）
+            let rtf = UserDefaults.standard.bool(forKey: "preserveRichText")
+                ? pb.data(forType: .rtf)
+                : nil
+            return ClipboardItem(text: text, rtfData: rtf, appSource: frontmostAppBundleID())
         }
 
         // 读图片（截图等直接放入剪贴板的图片数据）
