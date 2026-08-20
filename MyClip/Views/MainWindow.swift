@@ -13,6 +13,11 @@ struct MainWindow: View {
                 permissionBanner
             }
 
+            // 数据库降级提示（启动弹窗关掉后仍需常驻提醒：本次不持久化）
+            if viewModel.isStoreDegraded {
+                degradedBanner
+            }
+
             // 历史 / 快捷回复 分段切换
             Picker("", selection: $viewModel.activeTab) {
                 Text("历史").tag(PanelTab.history)
@@ -83,6 +88,24 @@ struct MainWindow: View {
                 listContent
             }
         }
+    }
+
+    private var degradedBanner: some View {
+        HStack(spacing: 8) {
+            Image(systemName: "externaldrive.fill.badge.exclamationmark")
+                .foregroundStyle(.red)
+            VStack(alignment: .leading, spacing: 2) {
+                Text("历史数据库打开失败，已进入临时模式")
+                    .font(.system(size: 12))
+                Text("本次会话的记录不会保存，重启 App 后丢失")
+                    .font(.system(size: 10))
+                    .foregroundStyle(.secondary)
+            }
+            Spacer()
+        }
+        .padding(.horizontal, 12)
+        .padding(.vertical, 8)
+        .background(.red.opacity(0.1))
     }
 
     private var permissionBanner: some View {

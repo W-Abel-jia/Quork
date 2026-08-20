@@ -38,6 +38,9 @@ final class HistoryViewModel: ObservableObject {
     private var undoTimer: Timer?
     let pageSize = 10
 
+    /// 数据库降级模式（磁盘库打不开退到内存库）：UI 显示常驻横幅
+    let isStoreDegraded: Bool
+
     private let store: ClipboardStore
     private weak var monitor: ClipboardMonitor?
     private var cancellables = Set<AnyCancellable>()
@@ -53,6 +56,7 @@ final class HistoryViewModel: ObservableObject {
     init(store: ClipboardStore, monitor: ClipboardMonitor? = nil) {
         self.store = store
         self.monitor = monitor
+        self.isStoreDegraded = store.isDegraded
         setupSearchBinding()
     }
 

@@ -2,15 +2,19 @@ import Foundation
 import GRDB
 
 /// SQLite 持久化层，封装 GRDB。
-/// @unchecked Sendable：所有读写都经 DatabasePool（GRDB 内部并发控制），
+/// @unchecked Sendable：所有读写都经 DatabaseWriter（GRDB 内部并发控制），
 /// removeImageFiles 只用 FileManager（线程安全），无其他可变共享状态。
 final class ClipboardStore: @unchecked Sendable {
-    private let dbPool: DatabasePool
+    /// DatabaseWriter 继承 DatabaseReader：DatabasePool（磁盘）与 DatabaseQueue（内存降级）都满足
+    private let db: any DatabaseWriter
 
     /// 数据目录（~/Library/Application Support/MyClip/）
     let dataDirectory: URL
 
-    init() throws {
+    /// 降级模式：数据库文件打不开时退到内存库，本次会话功能可用但数据不持久
+    let isDegraded: Bool
+
+    convenience init() throws {
         let fm = FileManager.default
         let appSupport = try fm.url(
             for: .applicationSupportDirectory,
@@ -18,7 +22,7 @@ final class ClipboardStore: @unchecked Sendable {
             appropriateFor: nil,
             create: true
         )
-        dataDirectory = appSupport.appendingPathComponent("MyClip", isDirectory: true)
+        let dataDirectory = appSupport.appendingPathComponent("MyClip", isDirectory: true)
         try fm.createDirectory(at: dataDirectory, withIntermediateDirectories: true)
 
         let dbURL = dataDirectory.appendingPathComponent(AppConstants.dbFileName)
@@ -31,17 +35,43 @@ final class ClipboardStore: @unchecked Sendable {
             try db.execute(sql: "PRAGMA synchronous=NORMAL")
             try db.execute(sql: "PRAGMA foreign_keys=ON")
         }
-        dbPool = try DatabasePool(path: dbURL.path, configuration: config)
+        let pool = try DatabasePool(path: dbURL.path, configuration: config)
 
-        try migrate()
+        try self.init(db: pool, dataDirectory: dataDirectory, isDegraded: false)
         // 孤儿图片扫描移入 performStartupCleanup()（后台执行），
         // init 只做建库建表，保证 applicationDidFinishLaunching 不被磁盘 I/O 拖住。
+    }
+
+    private init(db: any DatabaseWriter, dataDirectory: URL, isDegraded: Bool) throws {
+        self.db = db
+        self.dataDirectory = dataDirectory
+        self.isDegraded = isDegraded
+        try migrate()
+    }
+
+    /// 数据库打不开时的降级实例：内存库，本次会话功能可用但重启后数据丢失。
+    /// 内存 SQLite 打开只会败于内存耗尽（那时整机已不可用），故用 force try
+    /// 换调用方（AppDelegate）不必处理二次失败——绝不再走 fatalError 老路。
+    static func makeDegradedStore() -> ClipboardStore {
+        let dataDirectory = (try? FileManager.default.url(
+            for: .applicationSupportDirectory,
+            in: .userDomainMask,
+            appropriateFor: nil,
+            create: false
+        ))?
+            .appendingPathComponent("MyClip", isDirectory: true)
+            ?? URL(fileURLWithPath: NSTemporaryDirectory()).appendingPathComponent("MyClip", isDirectory: true)
+
+        // swiftlint:disable:next force_try
+        let queue = try! DatabaseQueue()
+        // swiftlint:disable:next force_try
+        return try! ClipboardStore(db: queue, dataDirectory: dataDirectory, isDegraded: true)
     }
 
     // MARK: - 建表迁移
 
     private func migrate() throws {
-        try dbPool.write { db in
+        try db.write { db in
             try db.create(table: ClipboardItem.databaseTableName, ifNotExists: true) { t in
                 t.column("id", .text).primaryKey()
                 t.column("content", .text).notNull()
@@ -83,7 +113,7 @@ final class ClipboardStore: @unchecked Sendable {
 
     /// 插入一条记录（超过最大条数时自动删除最旧的非收藏记录）
     func insert(_ item: ClipboardItem) throws {
-        let removedImages = try dbPool.write { db -> [ClipboardItem] in
+        let removedImages = try db.write { db -> [ClipboardItem] in
             var copy = item
             try copy.insert(db)
 
@@ -115,7 +145,7 @@ final class ClipboardStore: @unchecked Sendable {
             options: [.skipsHiddenFiles]
         ) else { return }
 
-        let referenced = (try? dbPool.read { db in
+        let referenced = (try? db.read { db in
             try ClipboardItem
                 .filter(Column("type") == ClipboardItemType.image.rawValue)
                 .fetchAll(db)
@@ -149,7 +179,7 @@ final class ClipboardStore: @unchecked Sendable {
     /// 检查 hash 是否已存在（去重）
     func exists(hash: String, within window: TimeInterval = AppConstants.dedupWindow) throws -> Bool {
         let cutoff = Date().addingTimeInterval(-window)
-        return try dbPool.read { db in
+        return try db.read { db in
             try ClipboardItem
                 .filter(Column("hash") == hash && Column("timestamp") > cutoff)
                 .fetchCount(db) > 0
@@ -158,7 +188,7 @@ final class ClipboardStore: @unchecked Sendable {
 
     /// 按时间倒序加载历史
     func loadItems(limit: Int = AppConstants.maxItems, offset: Int = 0) throws -> [ClipboardItem] {
-        try dbPool.read { db in
+        try db.read { db in
             try ClipboardItem
                 .order(Column("is_favorite").desc, Column("timestamp").desc)
                 .limit(limit, offset: offset)
@@ -169,7 +199,7 @@ final class ClipboardStore: @unchecked Sendable {
     /// 搜索（preview 字段 LIKE）
     func search(keyword: String, type: ClipboardItemType? = nil, favoriteOnly: Bool = false, limit: Int = AppConstants.maxItems, offset: Int = 0) throws -> [ClipboardItem] {
         let pattern = "%\(keyword)%"
-        return try dbPool.read { db in
+        return try db.read { db in
             var request = ClipboardItem.filter(Column("preview").like(pattern))
             if let type = type {
                 request = request.filter(Column("type") == type.rawValue)
@@ -186,7 +216,7 @@ final class ClipboardStore: @unchecked Sendable {
 
     /// 按类型筛选
     func loadByType(_ type: ClipboardItemType, favoriteOnly: Bool = false, limit: Int = AppConstants.maxItems, offset: Int = 0) throws -> [ClipboardItem] {
-        try dbPool.read { db in
+        try db.read { db in
             var request = ClipboardItem.filter(Column("type") == type.rawValue)
             if favoriteOnly {
                 request = request.filter(Column("is_favorite") == true)
@@ -200,7 +230,7 @@ final class ClipboardStore: @unchecked Sendable {
 
     /// 只看收藏（按时间倒序）
     func loadFavorites(limit: Int = AppConstants.maxItems, offset: Int = 0) throws -> [ClipboardItem] {
-        try dbPool.read { db in
+        try db.read { db in
             try ClipboardItem
                 .filter(Column("is_favorite") == true)
                 .order(Column("timestamp").desc)
@@ -212,7 +242,7 @@ final class ClipboardStore: @unchecked Sendable {
     /// 删除单条。返回被删除的记录，图片文件由调用方在撤销窗口结束后清理。
     @discardableResult
     func delete(id: String) throws -> ClipboardItem? {
-        try dbPool.write { db in
+        try db.write { db in
             guard let item = try ClipboardItem.fetchOne(db, key: id) else { return nil }
             _ = try ClipboardItem.deleteOne(db, key: id)
             return item
@@ -250,7 +280,7 @@ final class ClipboardStore: @unchecked Sendable {
 
     /// 切换收藏状态
     func toggleFavorite(id: String) throws {
-        try dbPool.write { db in
+        try db.write { db in
             if var item = try ClipboardItem.fetchOne(db, key: id) {
                 item.isFavorite.toggle()
                 try item.update(db)
@@ -260,7 +290,7 @@ final class ClipboardStore: @unchecked Sendable {
 
     /// 清空全部（保留收藏）
     func clearAll(keepingFavorites: Bool = true) throws {
-        let removedImages = try dbPool.write { db -> [ClipboardItem] in
+        let removedImages = try db.write { db -> [ClipboardItem] in
             let request: QueryInterfaceRequest<ClipboardItem>
             if keepingFavorites {
                 request = ClipboardItem.filter(Column("is_favorite") == false)
@@ -278,7 +308,7 @@ final class ClipboardStore: @unchecked Sendable {
     func cleanupOlderThan(days: Int) throws {
         guard days > 0 else { return }
         let cutoff = Date().addingTimeInterval(TimeInterval(-days * 86400))
-        let removedImages = try dbPool.write { db -> [ClipboardItem] in
+        let removedImages = try db.write { db -> [ClipboardItem] in
             let request = ClipboardItem
                 .filter(Column("timestamp") < cutoff && Column("is_favorite") == false)
             let removed = try request.fetchAll(db)
@@ -291,7 +321,7 @@ final class ClipboardStore: @unchecked Sendable {
 
     /// 记录总数
     func count() throws -> Int {
-        try dbPool.read { db in
+        try db.read { db in
             try ClipboardItem.fetchCount(db)
         }
     }
@@ -299,7 +329,7 @@ final class ClipboardStore: @unchecked Sendable {
     // MARK: - Snippets CRUD
 
     func loadSnippets() throws -> [ClipSnippet] {
-        try dbPool.read { db in
+        try db.read { db in
             try ClipSnippet
                 .order(Column("sort_index").asc, Column("created_at").desc)
                 .fetchAll(db)
@@ -307,14 +337,14 @@ final class ClipboardStore: @unchecked Sendable {
     }
 
     func saveSnippet(_ snippet: ClipSnippet) throws {
-        try dbPool.write { db in
+        try db.write { db in
             var copy = snippet
             try copy.insert(db)
         }
     }
 
     func deleteSnippet(id: String) throws {
-        try dbPool.write { db in
+        try db.write { db in
             _ = try ClipSnippet.deleteOne(db, key: id)
         }
     }

@@ -162,6 +162,13 @@ struct SettingsView: View {
                     Text("0.1.0")
                         .foregroundStyle(.secondary)
                 }
+                HStack {
+                    Text("更新")
+                    Spacer()
+                    Button("检查更新…") {
+                        AppDelegate.shared?.checkForUpdates()
+                    }
+                }
             }
         }
         .formStyle(.grouped)

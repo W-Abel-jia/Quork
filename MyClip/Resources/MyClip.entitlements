@@ -6,5 +6,8 @@
 	<false/>
 	<key>com.apple.security.automation.apple-events</key>
 	<true/>
+	<!-- Sparkle 框架/Downloader XPC 在 hardened runtime + ad-hoc 签名下需要 -->
+	<key>com.apple.security.cs.disable-library-validation</key>
+	<true/>
 </dict>
 </plist>

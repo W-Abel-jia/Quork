@@ -5,7 +5,7 @@ macOS clipboard manager (SwiftUI, MVVM). Repo dir is `MyClip` but the built app/
 ## Commands
 
 - Build (Debug): `./build.sh` — runs xcodegen, resolves SPM deps, patches a dependency, builds, resets TCC. Prefer this over raw `xcodebuild`.
-- Tests: `xcodebuild -project MyClip.xcodeproj -scheme Quork test -destination 'platform=macOS'` — runs both `QuorkTests` and `QuorkUITests`.
+- Tests: `xcodebuild -project MyClip.xcodeproj -scheme Quork test -destination 'platform=macOS'` — `QuorkTests` (unit) pass. `QuorkUITests` is broken via CLI (bundle-loader Team-ID mismatch since Xcode 26, pre-existing; its only test `testAppLaunches` also predates LSUIElement and can't pass). Verify with unit tests.
 - Release + DMG: `scripts/build_dmg.sh` → `dist/Quork-0.1.0.dmg` (ad-hoc signed, `dist/` is gitignored).
 - Regenerate project after editing `project.yml`: `xcodegen generate` (requires xcodegen installed).
 
@@ -22,9 +22,16 @@ macOS clipboard manager (SwiftUI, MVVM). Repo dir is `MyClip` but the built app/
 - Every build resets Accessibility TCC for `com.quork.app` (both a build phase in `project.yml` and `build.sh`), so the app re-prompts for Accessibility permission on next run. Global hotkeys (Carbon) require this permission.
 - App is `LSUIElement` (menu-bar only, no Dock icon); settings window is managed manually in `AppDelegate.openSettings()` because SwiftUI `Settings` scene is unreliable under LSUIElement.
 - Sandbox is **disabled** (`app-sandbox=false`); only `apple-events` entitlement is on (Finder cut/paste via Apple Events).
-- macOS 13.0+, Swift 5.9. SPM deps: GRDB (6.29+), KeyboardShortcuts (2.0+). No test framework config beyond XCTest defaults.
+- macOS 13.0+, Swift 5.9. SPM deps: GRDB (6.29+), KeyboardShortcuts (2.0+), Sparkle (2.6+). No test framework config beyond XCTest defaults.
 - DerivedData dir is `MyClip-*` but product is `Quork.app` — scripts locate the app with `find` for this reason.
 
 ## Reference
 
 - `PLAN.md` — architecture decisions (MVVM/DI rationale), storage schema, clipboard-monitoring strategy (DistributedNotification + changeCount polling, hash dedup), phased roadmap.
+
+## 自动更新（Sparkle）
+
+- 发布新版本：`scripts/build_dmg.sh` → `scripts/make_appcast.sh <版本> <build号> <dmg>` → 提交 `appcast.xml`；GitHub Release 建 `v<版本>` tag 并把 DMG 传为附件。
+- EdDSA 私钥在本机登录 Keychain（`generate_keys` 生成，勿泄露）；公钥在 `project.yml` 的 `SUPublicEDKey`。
+- `SUFeedURL` 和 `scripts/make_appcast.sh` 里的 `GITHUB_REPO` 目前是占位（仓库尚无远程），建好 GitHub 仓库后两处一起改成真实地址。
+- 当前 ad-hoc 签名：他机首次安装被 Gatekeeper 拦属预期（待 Developer ID 公证解决）；每次更新后辅助功能权限会被重置，签名稳定后自动消失。

@@ -8,6 +8,7 @@
 
 /* Begin PBXBuildFile section */
 		004AEE871FDFA0101268807F /* MainWindow.swift in Sources */ = {isa = PBXBuildFile; fileRef = E1DA6A88447750A3776213BB /* MainWindow.swift */; };
+		025AFFBD917ACE78F234BE89 /* Sparkle in Frameworks */ = {isa = PBXBuildFile; productRef = 8B5C77EB03108A91D7C3FBC3 /* Sparkle */; };
 		220A44E2745C5EECCB722CB9 /* Assets.xcassets in Resources */ = {isa = PBXBuildFile; fileRef = B56C2A2CE9233063528E347F /* Assets.xcassets */; };
 		2F64A6F839030B7075C0154E /* ThumbnailCache.swift in Sources */ = {isa = PBXBuildFile; fileRef = B61CFD4A0BE23F161D6ADCB4 /* ThumbnailCache.swift */; };
 		38F6F0A49EDB88461B12612B /* HistoryListRow.swift in Sources */ = {isa = PBXBuildFile; fileRef = 35940D734A68CEE2C30494A5 /* HistoryListRow.swift */; };
@@ -95,6 +96,7 @@
 			files = (
 				BF8D269D8CE27AA9E81ECD7A /* GRDB in Frameworks */,
 				E295B1EAB5B7FB03AA137556 /* KeyboardShortcuts in Frameworks */,
+				025AFFBD917ACE78F234BE89 /* Sparkle in Frameworks */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};
@@ -271,6 +273,7 @@
 			packageProductDependencies = (
 				3A091D0460F43BFF1EA334D4 /* GRDB */,
 				602A1A546B4671C206153A93 /* KeyboardShortcuts */,
+				8B5C77EB03108A91D7C3FBC3 /* Sparkle */,
 			);
 			productName = Quork;
 			productReference = A2C93D1AA1443238CA35B799 /* Quork.app */;
@@ -330,6 +333,7 @@
 			packageReferences = (
 				4D2695A435ABB18CD72958EC /* XCRemoteSwiftPackageReference "GRDB.swift" */,
 				EDF02D090CB92E1ECB06CA22 /* XCRemoteSwiftPackageReference "KeyboardShortcuts" */,
+				6F76BC983E2647887943CFBD /* XCRemoteSwiftPackageReference "Sparkle" */,
 			);
 			preferredProjectObjectVersion = 77;
 			productRefGroup = 085E8DB34615E90BEC68D556 /* Products */;
@@ -529,6 +533,7 @@
 			buildSettings = {
 				BUNDLE_LOADER = "$(TEST_HOST)";
 				COMBINE_HIDPI_IMAGES = YES;
+				GENERATE_INFOPLIST_FILE = YES;
 				LD_RUNPATH_SEARCH_PATHS = (
 					"$(inherited)",
 					"@executable_path/../Frameworks",
@@ -545,6 +550,7 @@
 			buildSettings = {
 				BUNDLE_LOADER = "$(TEST_HOST)";
 				COMBINE_HIDPI_IMAGES = YES;
+				GENERATE_INFOPLIST_FILE = YES;
 				LD_RUNPATH_SEARCH_PATHS = (
 					"$(inherited)",
 					"@executable_path/Frameworks",
@@ -623,6 +629,7 @@
 			buildSettings = {
 				BUNDLE_LOADER = "$(TEST_HOST)";
 				COMBINE_HIDPI_IMAGES = YES;
+				GENERATE_INFOPLIST_FILE = YES;
 				LD_RUNPATH_SEARCH_PATHS = (
 					"$(inherited)",
 					"@executable_path/Frameworks",
@@ -639,6 +646,7 @@
 			buildSettings = {
 				BUNDLE_LOADER = "$(TEST_HOST)";
 				COMBINE_HIDPI_IMAGES = YES;
+				GENERATE_INFOPLIST_FILE = YES;
 				LD_RUNPATH_SEARCH_PATHS = (
 					"$(inherited)",
 					"@executable_path/../Frameworks",
@@ -700,6 +708,14 @@
 				minimumVersion = 6.29.0;
 			};
 		};
+		6F76BC983E2647887943CFBD /* XCRemoteSwiftPackageReference "Sparkle" */ = {
+			isa = XCRemoteSwiftPackageReference;
+			repositoryURL = "https://github.com/sparkle-project/Sparkle.git";
+			requirement = {
+				kind = upToNextMajorVersion;
+				minimumVersion = 2.6.0;
+			};
+		};
 		EDF02D090CB92E1ECB06CA22 /* XCRemoteSwiftPackageReference "KeyboardShortcuts" */ = {
 			isa = XCRemoteSwiftPackageReference;
 			repositoryURL = "https://github.com/sindresorhus/KeyboardShortcuts.git";
@@ -720,6 +736,11 @@
 			isa = XCSwiftPackageProductDependency;
 			package = EDF02D090CB92E1ECB06CA22 /* XCRemoteSwiftPackageReference "KeyboardShortcuts" */;
 			productName = KeyboardShortcuts;
+		};
+		8B5C77EB03108A91D7C3FBC3 /* Sparkle */ = {
+			isa = XCSwiftPackageProductDependency;
+			package = 6F76BC983E2647887943CFBD /* XCRemoteSwiftPackageReference "Sparkle" */;
+			productName = Sparkle;
 		};
 /* End XCSwiftPackageProductDependency section */
 	};

@@ -3,6 +3,7 @@ import SwiftUI
 import KeyboardShortcuts
 import CoreGraphics
 import ApplicationServices
+import Sparkle
 
 /// 应用代理：状态栏、窗口管理、依赖注入
 @MainActor
@@ -25,6 +26,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate {
     // MARK: - UI 组件
 
     private var statusItem: NSStatusItem!
+    /// Sparkle 自动更新控制器（菜单"检查更新"和设置页按钮都走它）
+    private var updaterController: SPUStandardUpdaterController!
     // panel / settingsWindow / previousApp 供 AppDelegate+Panel.swift / +Keyboard.swift
     // 扩展访问（private 是文件级作用域，跨文件扩展需 internal）
     var panel: NSPanel!
@@ -36,13 +39,19 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate {
 
     // MARK: - 生命周期
 
+    /// 数据库降级原因（nil = 正常）。供设置页/横幅展示
+    private(set) var storeDegradationReason: String?
+
     func applicationDidFinishLaunching(_ notification: Notification) {
         Self.shared = self
         do {
             store = try ClipboardStore()
         } catch {
-            AppLog.app.fault("数据库初始化失败: \(error.localizedDescription)")
-            fatalError("数据库初始化失败: \(error)")
+            // 不 fatalError：降级到内存库，本次会话功能可用但历史不落盘，
+            // 用户起码还能用 Finder 剪切/快捷回复，并被明确告知发生了什么
+            AppLog.app.fault("数据库初始化失败，进入降级模式: \(error.localizedDescription)")
+            store = ClipboardStore.makeDegradedStore()
+            storeDegradationReason = error.localizedDescription
         }
 
         monitor = ClipboardMonitor(store: store)
@@ -50,6 +59,12 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate {
         snippetVM = SnippetViewModel(store: store)
         hotkeyManager = HotkeyManager()
         finderCut = FinderCutManager()
+        // Sparkle：startingUpdater 开启后台定期检查（默认每天一次）
+        updaterController = SPUStandardUpdaterController(
+            startingUpdater: true,
+            updaterDelegate: nil,
+            userDriverDelegate: nil
+        )
         permissions.refresh()
 
         // 启动时按设置清理过期记录
@@ -58,6 +73,12 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate {
         setupStatusBar()
         setupPanel()
         setupHotkey()
+
+        // 数据库降级：启动完成后弹窗告知（runModal 会阻塞，放在 UI 就绪之后）
+        if let reason = storeDegradationReason {
+            showStoreDegradedAlert(reason: reason)
+        }
+
         // 首次启动需取得"记录剪贴板"同意；拒绝则不启动监控（仍可用 Finder 剪切/热键等其余功能）
         if requestConsentIfNeeded() {
             startMonitoring()
@@ -99,6 +120,35 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate {
 
     // MARK: - 首次启动同意
 
+    /// LSUIElement 下 runModal 弹窗可能藏在其他 App 窗口后面：
+    /// 先激活自己再把弹窗层级提到 modalPanel，保证用户看得见
+    private func runModalForLSUIElement(_ alert: NSAlert) -> NSApplication.ModalResponse {
+        NSApp.activate(ignoringOtherApps: true)
+        alert.window.level = .modalPanel
+        return alert.runModal()
+    }
+
+    /// 数据库初始化失败（已降级内存库）的告知弹窗
+    private func showStoreDegradedAlert(reason: String) {
+        let alert = NSAlert()
+        alert.messageText = "历史数据库无法打开"
+        alert.informativeText = """
+        错误信息：\(reason)
+
+        Quork 已进入临时模式：本次会话的复制记录、快捷回复都能正常使用，但不会保存到磁盘，重启后丢失。
+
+        请重启 App 重试。若反复出现，数据库文件可能已损坏（位于 ~/Library/Application Support/MyClip/），可将其移走后重启。
+        """
+        alert.addButton(withTitle: "继续")
+        alert.addButton(withTitle: "退出")
+        alert.alertStyle = .critical
+
+        let response = runModalForLSUIElement(alert)
+        if response == .alertSecondButtonReturn {
+            NSApp.terminate(nil)
+        }
+    }
+
     /// 首次启动请求"记录剪贴板"同意。已同意/已拒绝过则按 UserDefaults 直接返回。
     @discardableResult
     private func requestConsentIfNeeded() -> Bool {
@@ -113,7 +163,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate {
         alert.addButton(withTitle: "暂不开启")
         alert.alertStyle = .informational
 
-        let response = alert.runModal()
+        let response = runModalForLSUIElement(alert)
         let accepted = response == .alertFirstButtonReturn
         UserDefaults.standard.set(accepted, forKey: key)
         return accepted
@@ -143,10 +193,15 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate {
         let menu = NSMenu()
         menu.addItem(withTitle: "打开 Quork", action: #selector(togglePanelAction), keyEquivalent: "")
         menu.addItem(.separator())
+        menu.addItem(withTitle: "检查更新…", action: #selector(checkForUpdates), keyEquivalent: "")
         menu.addItem(withTitle: "设置…", action: #selector(openSettings), keyEquivalent: ",")
         menu.addItem(.separator())
         menu.addItem(withTitle: "退出 Quork", action: #selector(NSApplication.terminate(_:)), keyEquivalent: "q")
         statusItem.menu = menu
+    }
+
+    @objc func checkForUpdates() {
+        updaterController.checkForUpdates(nil)
     }
 
     @objc func openSettings() {
