@@ -12,6 +12,7 @@
 		220A44E2745C5EECCB722CB9 /* Assets.xcassets in Resources */ = {isa = PBXBuildFile; fileRef = B56C2A2CE9233063528E347F /* Assets.xcassets */; };
 		2F64A6F839030B7075C0154E /* ThumbnailCache.swift in Sources */ = {isa = PBXBuildFile; fileRef = B61CFD4A0BE23F161D6ADCB4 /* ThumbnailCache.swift */; };
 		38F6F0A49EDB88461B12612B /* HistoryListRow.swift in Sources */ = {isa = PBXBuildFile; fileRef = 35940D734A68CEE2C30494A5 /* HistoryListRow.swift */; };
+		3EBE3F93E11B87934C81256D /* SecureInput.swift in Sources */ = {isa = PBXBuildFile; fileRef = 3EE3C25EEEC6B944BBD01B1D /* SecureInput.swift */; };
 		4609F1B5B3975C6FFCDD8501 /* SnippetViewModel.swift in Sources */ = {isa = PBXBuildFile; fileRef = 3EEE9612400DA9F4F06637CC /* SnippetViewModel.swift */; };
 		4795A0393FDFE2081CBD62BE /* MyClipApp.swift in Sources */ = {isa = PBXBuildFile; fileRef = 64AB631DA26E7316F978FC4E /* MyClipApp.swift */; };
 		4A4962801B345393A68B61C7 /* HistoryViewModel.swift in Sources */ = {isa = PBXBuildFile; fileRef = 34745582203D925F940DE500 /* HistoryViewModel.swift */; };
@@ -66,6 +67,7 @@
 		2831DC54A022B2A22C5F44CF /* PermissionsManager.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = PermissionsManager.swift; sourceTree = "<group>"; };
 		34745582203D925F940DE500 /* HistoryViewModel.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = HistoryViewModel.swift; sourceTree = "<group>"; };
 		35940D734A68CEE2C30494A5 /* HistoryListRow.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = HistoryListRow.swift; sourceTree = "<group>"; };
+		3EE3C25EEEC6B944BBD01B1D /* SecureInput.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SecureInput.swift; sourceTree = "<group>"; };
 		3EEE9612400DA9F4F06637CC /* SnippetViewModel.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SnippetViewModel.swift; sourceTree = "<group>"; };
 		40D40C82462269B823DCB25B /* QuorkUITests.xctest */ = {isa = PBXFileReference; explicitFileType = wrapper.cfbundle; includeInIndex = 0; path = QuorkUITests.xctest; sourceTree = BUILT_PRODUCTS_DIR; };
 		4DFCCAD8D6DDFE39873803E0 /* ClipboardStore.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ClipboardStore.swift; sourceTree = "<group>"; };
@@ -230,6 +232,7 @@
 			children = (
 				EAF28FE2B4786B13906A2E5B /* Constants.swift */,
 				262E50D085BABB354BF05520 /* Logger.swift */,
+				3EE3C25EEEC6B944BBD01B1D /* SecureInput.swift */,
 				8F7AA9061DAE2E1FE45D987E /* SoundFeedback.swift */,
 				B61CFD4A0BE23F161D6ADCB4 /* ThumbnailCache.swift */,
 			);
@@ -398,6 +401,7 @@
 				4795A0393FDFE2081CBD62BE /* MyClipApp.swift in Sources */,
 				E04B2A80A46C935F19307390 /* PermissionsManager.swift in Sources */,
 				87789B1592D75F2102FB8C8C /* SearchBar.swift in Sources */,
+				3EBE3F93E11B87934C81256D /* SecureInput.swift in Sources */,
 				DD4C230D71AEC6F2006AF27C /* SnippetPanel.swift in Sources */,
 				4609F1B5B3975C6FFCDD8501 /* SnippetViewModel.swift in Sources */,
 				E0E48141B90B883F988FEAD8 /* SoundFeedback.swift in Sources */,

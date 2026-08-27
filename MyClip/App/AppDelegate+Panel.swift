@@ -43,7 +43,10 @@ extension AppDelegate {
     /// 面板已在目标 Tab 打开时才视为"再按一次关闭"；面板打开但在另一个 Tab 时
     /// 切换 Tab 而不是关面板（两个热键来回按 = 在两个 Tab 间切换）。
     func togglePanel(tab: PanelTab) {
-        if panel.isVisible && panel.isKeyWindow && historyVM.activeTab == tab {
+        // 安全输入模式下面板拿不到 key window，不能用 isKeyWindow 判断"已打开"，
+        // 否则再按热键只会反复重新弹出，永远关不掉
+        let isOpen = panel.isVisible && (panel.isKeyWindow || SecureInput.isEnabled)
+        if isOpen && historyVM.activeTab == tab {
             hidePanel()
         } else {
             showPanel(tab: tab)
@@ -57,8 +60,19 @@ extension AppDelegate {
         }
         previousApp = NSWorkspace.shared.frontmostApplication
         positionAtMouse(panel: panel)
+        panelShownAt = Date()
         panel.makeKeyAndOrderFront(nil)
         NSApp.activate(ignoringOtherApps: true)
+        // 安全输入模式（密码框/API Key 输入框）下系统不把键盘焦点交给我们，
+        // makeKeyAndOrderFront 可能不生效——兜底强制显示，至少让用户能用鼠标选
+        if !panel.isVisible {
+            panel.orderFrontRegardless()
+        }
+        let secureInput = SecureInput.isEnabled
+        historyVM.isSecureInputActive = secureInput
+        if secureInput {
+            AppLog.app.info("呼出面板时处于安全输入模式：合成 ⌘V 会被系统丢弃，已提示手动粘贴")
+        }
         // 每次呼出都是全新会话：切到目标 Tab，清空上次残留的搜索/收藏筛选和预览
         historyVM.activeTab = tab
         historyVM.closePreview()
@@ -73,6 +87,7 @@ extension AppDelegate {
 
     func hidePanel() {
         panel.orderOut(nil)
+        historyVM.isSecureInputActive = false
         // 强制让 Quork 不再 active，把焦点交还给呼出前的 App
         NSApp.deactivate()
         activatePreviousApp()
@@ -104,6 +119,12 @@ extension AppDelegate {
             // 面板上挂着 sheet（如"添加模板"）时，key window 是 sheet 而不是面板——
             // 这属于面板自己的编辑流程，不能当作失焦隐藏，否则面板连 sheet 一起消失
             if window.attachedSheet != nil { return }
+            // 刚弹出的极短时间内不隐藏：密码框等场景对方会立刻把焦点抢回去，
+            // 旧逻辑于是把刚显示的面板 orderOut，表象就是"面板弹不出来"
+            if Date().timeIntervalSince(self.panelShownAt) < 0.6 { return }
+            // 安全输入模式下面板永远拿不到 key window，失焦隐藏会让它完全无法使用；
+            // 此时只保留 Esc / 热键 / 选中条目这些显式关闭路径
+            if SecureInput.isEnabled { return }
             // 打开外部窗口（系统设置等）时跳过一次
             if self.suppressAutoHide {
                 self.suppressAutoHide = false
@@ -156,6 +177,13 @@ extension AppDelegate {
 
     /// 用 CGEvent 模拟 Cmd+V，直接 post 到目标进程 PID
     private func simulatePaste(targetPID: pid_t?) {
+        // 安全输入模式下系统拒绝向密码类输入框投递合成按键，post 出去只会被丢弃。
+        // 内容已经写进剪贴板了，提示用户手动 ⌘V 比静默失败好。
+        if SecureInput.isEnabled {
+            AppLog.app.warning("安全输入模式：系统禁止投递合成按键，已跳过自动粘贴（内容在剪贴板，可手动 ⌘V）")
+            return
+        }
+
         // 权限检查
         let trusted = AXIsProcessTrusted()
         AppLog.app.debug("辅助功能权限: \(trusted ? "已授权" : "未授权")")

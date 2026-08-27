@@ -18,6 +18,11 @@ struct MainWindow: View {
                 degradedBanner
             }
 
+            // 安全输入模式提示（密码框/API Key 输入框：系统禁止自动粘贴）
+            if viewModel.isSecureInputActive {
+                secureInputBanner
+            }
+
             // 历史 / 快捷回复 分段切换
             Picker("", selection: $viewModel.activeTab) {
                 Text("历史").tag(PanelTab.history)
@@ -48,6 +53,7 @@ struct MainWindow: View {
                 undoToast
                     .padding(.bottom, 40)
                     .transition(.move(edge: .bottom).combined(with: .opacity))
+                    .animation(.easeInOut(duration: 0.25), value: viewModel.showUndoToast)
             }
         }
         // 预览面板：全面板覆盖层，不新开窗口、不抢 key window
@@ -57,10 +63,9 @@ struct MainWindow: View {
                     viewModel.closePreview()
                 }
                 .transition(.opacity)
+                .animation(.easeInOut(duration: 0.15), value: viewModel.previewItem)
             }
         }
-        .animation(.easeInOut(duration: 0.25), value: viewModel.showUndoToast)
-        .animation(.easeInOut(duration: 0.15), value: viewModel.previewItem)
     }
 
     // MARK: - 子视图
@@ -88,6 +93,24 @@ struct MainWindow: View {
                 listContent
             }
         }
+    }
+
+    private var secureInputBanner: some View {
+        HStack(spacing: 8) {
+            Image(systemName: "lock.fill")
+                .foregroundStyle(.blue)
+            VStack(alignment: .leading, spacing: 2) {
+                Text("当前输入框启用了安全输入（密码 / API Key）")
+                    .font(.system(size: 12))
+                Text("系统禁止自动粘贴：选中条目后回到输入框手动按 ⌘V")
+                    .font(.system(size: 10))
+                    .foregroundStyle(.secondary)
+            }
+            Spacer()
+        }
+        .padding(.horizontal, 12)
+        .padding(.vertical, 8)
+        .background(.blue.opacity(0.1))
     }
 
     private var degradedBanner: some View {
@@ -239,9 +262,10 @@ struct MainWindow: View {
                 }
                 .onChange(of: viewModel.selectedIndex) { idx in
                     if let idx = idx, idx < viewModel.items.count {
-                        withAnimation(.easeOut(duration: 0.15)) {
-                            proxy.scrollTo(viewModel.items[idx].id, anchor: .center)
-                        }
+                        // 不加 withAnimation：翻页时 reload 会把选中重置到第 0 条，
+                        // 每次翻页都跑一遍 0.15s 滚动动画（连按 ←→ 时动画排队），
+                        // 是"翻页发黏"的直接来源；瞬时滚动反而更跟手
+                        proxy.scrollTo(viewModel.items[idx].id, anchor: .center)
                     }
                 }
             }

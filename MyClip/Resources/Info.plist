@@ -33,7 +33,7 @@
 	<key>NSPrincipalClass</key>
 	<string>NSApplication</string>
 	<key>SUFeedURL</key>
-	<string>https://raw.githubusercontent.com/wujiayu/Quork/main/appcast.xml</string>
+	<string>https://raw.githubusercontent.com/W-Abel-jia/Quork/main/appcast.xml</string>
 	<key>SUPublicEDKey</key>
 	<string>y3R7vxbwwNmljV8wzqq48Htwd96gmyx8s/aL5Uk1cIQ=</string>
 </dict>

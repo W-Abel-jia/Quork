@@ -37,6 +37,10 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate {
     /// 打开外部窗口（系统设置等）时设为 true，跳过一次失焦自动隐藏
     var suppressAutoHide = false
 
+    /// 面板最近一次弹出的时间：弹出后极短时间内的失焦不算"用户切走"，
+    /// 用于防止密码框/安全输入等场景把刚显示的面板立刻收掉
+    var panelShownAt: Date = .distantPast
+
     // MARK: - 生命周期
 
     /// 数据库降级原因（nil = 正常）。供设置页/横幅展示

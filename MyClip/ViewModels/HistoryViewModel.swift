@@ -41,6 +41,10 @@ final class HistoryViewModel: ObservableObject {
     /// 数据库降级模式（磁盘库打不开退到内存库）：UI 显示常驻横幅
     let isStoreDegraded: Bool
 
+    /// 呼出面板时是否处于安全输入模式（密码框/API Key 输入框）：
+    /// 此时自动粘贴被系统禁止，面板需提示用户手动 ⌘V
+    @Published var isSecureInputActive = false
+
     private let store: ClipboardStore
     private weak var monitor: ClipboardMonitor?
     private var cancellables = Set<AnyCancellable>()
@@ -157,8 +161,14 @@ final class HistoryViewModel: ObservableObject {
         Task.detached(priority: .userInitiated) { [weak self] in
             guard let self else { return }
             do {
+                let started = Date()
                 let items = try store.loadItems(limit: size, offset: offset)
                 let count = (try? store.count()) ?? 0
+                let elapsed = Date().timeIntervalSince(started)
+                if elapsed > 0.05 {
+                    // 留一条诊断线索：翻页/呼出慢时先确认查询本身有多慢
+                    AppLog.ui.info("历史查询耗时 \(Int(elapsed * 1000))ms (offset \(offset))")
+                }
                 await MainActor.run {
                     guard self.requestGeneration == gen else { return }
                     self.items = items
