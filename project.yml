@@ -66,10 +66,10 @@ targets:
         product: KeyboardShortcuts
       - package: Sparkle
         product: Sparkle
-    buildPhases:
-      - name: Reset Accessibility TCC
-        script: |
-          tccutil reset Accessibility "${PRODUCT_BUNDLE_IDENTIFIER}" 2>/dev/null || true
+    # 注意：不要在这里挂 tccutil 重置辅助功能权限的脚本阶段。
+    # tccutil 按 bundle id 生效，会连带清掉用户已安装的
+    # /Applications/Quork.app 的授权（表现为"重装后仍提示没授权"）。
+    # 需要重现首次授权流程时用 QUORK_RESET_TCC=1 ./build.sh。
 
   QuorkTests:
     type: bundle.unit-test

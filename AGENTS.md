@@ -19,7 +19,8 @@ macOS clipboard manager (SwiftUI, MVVM). Repo dir is `MyClip` but the built app/
 ## Gotchas
 
 - `build.sh` deletes a `#Preview` block from the checked-out `KeyboardShortcuts` package — required for Xcode 26 CLI builds. Building without that patch via plain `xcodebuild` may fail with plugin errors.
-- Every build resets Accessibility TCC for `com.quork.app` (both a build phase in `project.yml` and `build.sh`), so the app re-prompts for Accessibility permission on next run. Global hotkeys (Carbon) require this permission.
+- Accessibility TCC reset is **opt-in** (`QUORK_RESET_TCC=1 ./build.sh`). `tccutil` keys on bundle id, so resetting on every build also wipes the grant of the installed `/Applications/Quork.app` — that was the cause of "reinstalled, toggle is on, app still says unauthorized". (The `buildPhases:` entry that used to be in `project.yml` was never generated — XcodeGen wants `preBuildScripts`/`postBuildScripts` — so only `build.sh` ever did this.)
+- Ad-hoc signing means every rebuild changes the cdhash, so an existing TCC record stops matching the new copy (toggle looks on, `AXIsProcessTrusted()` is false). The panel banner has a 修复 button → `AppDelegate.repairAccessibilityPermission()` (tccutil reset + re-prompt + relaunch). Goes away with Developer ID signing.
 - App is `LSUIElement` (menu-bar only, no Dock icon); settings window is managed manually in `AppDelegate.openSettings()` because SwiftUI `Settings` scene is unreliable under LSUIElement.
 - Sandbox is **disabled** (`app-sandbox=false`); only `apple-events` entitlement is on (Finder cut/paste via Apple Events).
 - macOS 13.0+, Swift 5.9. SPM deps: GRDB (6.29+), KeyboardShortcuts (2.0+), Sparkle (2.6+). No test framework config beyond XCTest defaults.

@@ -29,8 +29,12 @@ echo ""
 echo "==> 完成"
 echo "用 Xcode 打开: open MyClip.xcodeproj"
 
-echo "==> 重置辅助功能权限（开发模式每次编译后自动重置）..."
-tccutil reset Accessibility com.quork.app 2>/dev/null || true
-echo "下次运行 app 时会重新弹授权框"
+if [ "${QUORK_RESET_TCC}" = "1" ]; then
+    # tccutil 按 bundle id 生效，会连带清掉 /Applications 里正式副本的授权，
+    # 所以默认不做；只有确实要重现"首次授权"流程时才 QUORK_RESET_TCC=1 ./build.sh
+    echo "==> 重置辅助功能权限（QUORK_RESET_TCC=1）..."
+    tccutil reset Accessibility com.quork.app 2>/dev/null || true
+    echo "下次运行 app 时会重新弹授权框"
+fi
 
 echo "或直接运行: open \$(find ~/Library/Developer/Xcode/DerivedData/MyClip-* -name Quork.app -path '*/Build/Products/Debug/*' | head -1)"

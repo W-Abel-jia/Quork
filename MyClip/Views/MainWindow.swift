@@ -136,27 +136,35 @@ struct MainWindow: View {
             Image(systemName: "exclamationmark.triangle.fill")
                 .foregroundStyle(.orange)
             VStack(alignment: .leading, spacing: 2) {
-                Text("需要辅助功能权限以启用全局热键")
+                Text("自动粘贴与访达剪切需要辅助功能权限")
                     .font(.system(size: 12))
                 Text("点「去授权」→ 系统设置 → 隐私与安全性 → 辅助功能 → 勾选 Quork")
                     .font(.system(size: 10))
                     .foregroundStyle(.secondary)
-                Text("如已勾选仍提示，请取消后重新勾选（开发模式签名变化导致）")
+                Text("开关明明是开的却还提示？重装后签名变了，旧记录已失效，点「修复」")
                     .font(.system(size: 10))
                     .foregroundStyle(.secondary)
             }
             Spacer()
-            Button("去授权") {
-                // 打开系统设置时面板不自动隐藏，用户回来还能看到
-                (NSApp.delegate as? AppDelegate)?.suppressAutoHide = true
-                permissions.openSystemAccessibilitySettings()
-                // 用户从设置回来后自动刷新
-                DispatchQueue.main.asyncAfter(deadline: .now() + 2) {
-                    permissions.refresh()
+            VStack(spacing: 4) {
+                Button("去授权") {
+                    // 打开系统设置时面板不自动隐藏，用户回来还能看到
+                    (NSApp.delegate as? AppDelegate)?.suppressAutoHide = true
+                    permissions.openSystemAccessibilitySettings()
+                    // 用户从设置回来后自动刷新
+                    DispatchQueue.main.asyncAfter(deadline: .now() + 2) {
+                        permissions.refresh()
+                    }
                 }
+                .buttonStyle(.bordered)
+                .controlSize(.small)
+
+                Button("修复") {
+                    AppDelegate.shared?.repairAccessibilityPermission()
+                }
+                .buttonStyle(.bordered)
+                .controlSize(.small)
             }
-            .buttonStyle(.bordered)
-            .controlSize(.small)
         }
         .padding(.horizontal, 12)
         .padding(.vertical, 8)

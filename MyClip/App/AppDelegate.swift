@@ -208,6 +208,37 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate {
         updaterController.checkForUpdates(nil)
     }
 
+    /// 修复"系统设置里开关是开的，App 仍说没授权"：
+    /// ad-hoc 签名重装后 cdhash 变了，旧授权记录对不上新副本。
+    /// 删掉旧记录 → 重新弹系统申请 → 打开设置页 → 提示重启生效。
+    @objc func repairAccessibilityPermission() {
+        // 打开系统设置和弹窗期间不要让面板自动隐藏
+        suppressAutoHide = true
+        permissions.resetAccessibilityGrant { [weak self] _ in
+            guard let self else { return }
+            self.permissions.requestAccessibility()
+            self.permissions.openSystemAccessibilitySettings()
+
+            let alert = NSAlert()
+            alert.messageText = "已清除旧的授权记录"
+            alert.informativeText = """
+            重装或更新后，系统里那条旧记录对应的是上一个版本的签名，所以开关看着是开的、App 仍然拿不到权限。
+
+            请在刚打开的「隐私与安全性 → 辅助功能」列表里：
+            1. 如果还能看到 Quork，先选中它按 − 删除；
+            2. 再点 + 添加「应用程序」里的 Quork，并确认开关打开。
+
+            完成后重启 Quork 即可生效。
+            """
+            alert.addButton(withTitle: "重启 Quork")
+            alert.addButton(withTitle: "稍后手动重启")
+            alert.alertStyle = .informational
+            if self.runModalForLSUIElement(alert) == .alertFirstButtonReturn {
+                self.permissions.relaunchApp()
+            }
+        }
+    }
+
     @objc func openSettings() {
         // 打开设置时隐藏主面板（不需要 suppressAutoHide 了，因为主动隐藏）
         if panel.isVisible {
