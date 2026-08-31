@@ -1,0 +1,304 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Quork — 让访达终于能剪切文件的 Mac 剪贴板工具</title>
+<meta name="description" content="Quork 是一款 macOS 菜单栏工具：在访达里用 ⌘X / ⌘V 真正剪切移动文件，同时管理剪贴板历史与快捷回复。所有数据只存本地，不联网、不采集。">
+<meta property="og:title" content="Quork — 让访达终于能剪切文件的 Mac 剪贴板工具">
+<meta property="og:description" content="访达 ⌘X/⌘V 剪切移动文件 + 剪贴板历史 + 快捷回复模板。全本地、不联网、免费下载。">
+<meta property="og:type" content="website">
+<meta property="og:image" content="https://w-abel-jia.github.io/Quork/assets/og.png">
+<meta name="twitter:card" content="summary_large_image">
+<link rel="icon" href="icon.png">
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+
+<nav class="nav">
+  <div class="wrap">
+    <a class="nav-brand" href="#top"><img src="icon.png" alt="Quork"> Quork</a>
+    <div class="nav-links">
+      <a class="secondary" href="#finder">访达剪切</a>
+      <a class="secondary" href="#features">功能</a>
+      <a class="secondary" href="#privacy">隐私</a>
+      <a class="secondary" href="#install">安装</a>
+      <a class="secondary" href="#faq">常见问题</a>
+      <a href="https://github.com/W-Abel-jia/Quork">GitHub</a>
+    </div>
+  </div>
+</nav>
+
+<header class="hero" id="top">
+  <div class="wrap">
+    <img class="app-icon" src="icon.png" alt="Quork 应用图标">
+    <h1>让访达终于能剪切文件</h1>
+    <p class="tagline">
+      macOS 用了二十多年，访达依然没有「剪切」。Quork 补上这个洞——
+      在访达里按 <kbd>⌘X</kbd> 再到目标文件夹按 <kbd>⌘V</kbd>，文件就真的移动过去了。
+      顺手还带一个好用的剪贴板历史。
+    </p>
+    <div class="btn-row">
+      <a class="btn btn-primary" href="https://github.com/W-Abel-jia/Quork/releases/latest">免费下载</a>
+      <a class="btn btn-ghost" href="https://github.com/W-Abel-jia/Quork">在 GitHub 查看源码</a>
+    </div>
+    <p class="meta">macOS 13.0 或更高版本 · Apple Silicon 与 Intel · 完全免费 · 开源</p>
+  </div>
+</header>
+
+<section id="finder">
+  <div class="wrap">
+    <div class="pillar">
+      <div class="pillar-text">
+        <span class="badge">核心功能</span>
+        <h3>访达里的真剪切</h3>
+        <p>
+          选中文件按 <kbd>⌘X</kbd>，图标会标记为待移动；切换到任意文件夹按 <kbd>⌘V</kbd>，
+          文件被移动过去，而不是复制一份再让你回去删。
+        </p>
+        <p>
+          移动动作由访达自己执行，因此进度条、撤销、跨磁盘与网络盘的行为都和系统原生一致。
+          遇到同名文件会自动改名而不是覆盖；万一移动失败，剪切状态会保留下来，不会让文件不见。
+        </p>
+        <p>
+          在访达的文本输入框里（比如重命名文件时），<kbd>⌘X</kbd> 仍然是原来的剪切文本，
+          不会被抢走。
+        </p>
+      </div>
+      <div class="pillar-media">
+        <img src="assets/finder-cut.gif" alt="在访达中用 ⌘X 和 ⌘V 移动文件的演示"
+             onerror="this.parentElement.innerHTML='<p style=&quot;color:var(--text-dim);font-size:14px;padding:40px 12px&quot;>演示动图即将补充</p>'">
+      </div>
+    </div>
+
+    <div class="pillar reverse">
+      <div class="pillar-text">
+        <span class="badge">核心功能</span>
+        <h3>找得回来的剪贴板</h3>
+        <p>
+          按 <kbd>⌘⇧V</kbd> 呼出面板，复制过的文本、图片、文件、链接和代码都在里面，
+          支持搜索和按类型筛选，常用的可以收藏置顶。
+        </p>
+        <p>
+          每条记录会显示来源应用的图标，图片有缩略图，选中按 <kbd>空格</kbd>
+          就是 QuickLook 风格的大图/全文预览。整个面板可以全键盘操作，双击或回车直接粘贴回原来的输入框。
+        </p>
+        <p>
+          默认只保存纯文本，粘贴时不会把奇怪的字体和颜色带进来；确实需要保留格式时，
+          在设置里打开开关即可。
+        </p>
+      </div>
+      <div class="pillar-media">
+        <img src="assets/panel.png" alt="Quork 剪贴板历史面板"
+             onerror="this.parentElement.innerHTML='<p style=&quot;color:var(--text-dim);font-size:14px;padding:40px 12px&quot;>截图即将补充</p>'">
+      </div>
+    </div>
+
+    <div class="pillar">
+      <div class="pillar-text">
+        <span class="badge">核心功能</span>
+        <h3>常用话术存起来</h3>
+        <p>
+          地址、模板回复、常填的表单内容，存成快捷回复模板，和历史记录在同一个面板里切换，
+          <kbd>⌘⇧R</kbd> 直达。
+        </p>
+        <p>选中回车就粘贴到当前输入框，不用再翻备忘录复制粘贴。</p>
+      </div>
+      <div class="pillar-media">
+        <img src="assets/snippets.png" alt="Quork 快捷回复模板"
+             onerror="this.parentElement.innerHTML='<p style=&quot;color:var(--text-dim);font-size:14px;padding:40px 12px&quot;>截图即将补充</p>'">
+      </div>
+    </div>
+  </div>
+</section>
+
+<section id="features">
+  <div class="wrap">
+    <h2>其他细节</h2>
+    <p class="section-lead">都是日常会碰到的小事，攒起来才顺手。</p>
+    <div class="grid">
+      <div class="card">
+        <span class="ico">⌨️</span>
+        <h4>全键盘操作</h4>
+        <p>上下选择、左右翻页、空格预览、⌘1–⌘9 直取第几条，全程不用碰鼠标。</p>
+      </div>
+      <div class="card">
+        <span class="ico">🔍</span>
+        <h4>搜索与筛选</h4>
+        <p>关键词搜索，按文本 / 图片 / 文件 / 链接 / 代码筛选，收藏单独一档。</p>
+      </div>
+      <div class="card">
+        <span class="ico">👁</span>
+        <h4>预览面板</h4>
+        <p>长文本看全文、图片看大图、文件能直接在访达中显示，不用先粘贴出来确认。</p>
+      </div>
+      <div class="card">
+        <span class="ico">🎯</span>
+        <h4>粘回原处</h4>
+        <p>选好内容自动切回刚才的应用并粘贴，面板从鼠标所在的屏幕弹出。</p>
+      </div>
+      <div class="card">
+        <span class="ico">🧹</span>
+        <h4>自动清理</h4>
+        <p>可设最大条数与保留天数，过期记录启动时清掉，收藏的永远不动。</p>
+      </div>
+      <div class="card">
+        <span class="ico">🔔</span>
+        <h4>轻提示音</h4>
+        <p>复制、剪切成功给一声轻响，可以关掉也可以换成别的系统音。</p>
+      </div>
+      <div class="card">
+        <span class="ico">🚀</span>
+        <h4>菜单栏常驻</h4>
+        <p>没有 Dock 图标，不占地方；支持开机启动，装完就忘了它的存在。</p>
+      </div>
+      <div class="card">
+        <span class="ico">🔄</span>
+        <h4>自动更新</h4>
+        <p>有新版本会自己提示，一键升级，不用重新去下载安装包。</p>
+      </div>
+    </div>
+  </div>
+</section>
+
+<section id="privacy">
+  <div class="wrap">
+    <div class="privacy-block">
+      <h2>你的剪贴板，只留在你的电脑里</h2>
+      <p class="section-lead" style="margin-bottom:0">
+        剪贴板里会出现很多敏感东西。Quork 的处理方式很简单：不上传，也不采集。
+      </p>
+      <ul class="privacy-list">
+        <li>全部记录存在本地 SQLite 数据库，不经过任何服务器</li>
+        <li>没有账号、没有云同步、没有埋点和统计分析</li>
+        <li>唯一的联网行为是检查软件更新</li>
+        <li>1Password、Bitwarden、Enpass、钥匙串等密码工具的复制内容自动跳过</li>
+        <li>系统标记为机密的内容（密码框）不写入历史</li>
+        <li>首次启动会先征得你的同意才开始记录</li>
+        <li>删除数据目录即彻底清空，源码公开可自行审查</li>
+      </ul>
+      <p style="margin-top:22px;font-size:14px">
+        详见 <a href="privacy.html">隐私政策</a>。
+      </p>
+    </div>
+  </div>
+</section>
+
+<section id="shortcuts">
+  <div class="wrap">
+    <h2>快捷键</h2>
+    <p class="section-lead">两个全局热键都能在设置里改成你习惯的组合。</p>
+    <table class="keys">
+      <tr><td><kbd>⌘⇧V</kbd></td><td>呼出 / 收起剪贴板历史面板</td></tr>
+      <tr><td><kbd>⌘⇧R</kbd></td><td>直达快捷回复模板</td></tr>
+      <tr><td><kbd>↑</kbd> <kbd>↓</kbd></td><td>移动选中，到底自动翻下一页</td></tr>
+      <tr><td><kbd>←</kbd> <kbd>→</kbd></td><td>上一页 / 下一页</td></tr>
+      <tr><td><kbd>⏎</kbd></td><td>粘贴选中条目到刚才的输入框</td></tr>
+      <tr><td><kbd>⌘1</kbd> – <kbd>⌘9</kbd></td><td>直接选中对应序号的条目</td></tr>
+      <tr><td><kbd>空格</kbd></td><td>打开 / 关闭预览</td></tr>
+      <tr><td><kbd>Esc</kbd></td><td>关预览，再按一次关面板</td></tr>
+      <tr><td>访达里 <kbd>⌘X</kbd> <kbd>⌘V</kbd></td><td>剪切文件 / 移动到当前文件夹</td></tr>
+    </table>
+  </div>
+</section>
+
+<section id="install">
+  <div class="wrap">
+    <h2>安装</h2>
+    <p class="section-lead">
+      Quork 目前是自签名分发，第一次打开需要多一步确认，之后就和普通应用一样。
+    </p>
+    <ol class="steps">
+      <li>
+        <strong>下载并拖入应用程序</strong>
+        <span>打开 DMG，把 Quork 拖到「应用程序」文件夹。</span>
+      </li>
+      <li>
+        <strong>右键打开</strong>
+        <span>首次启动若提示「无法验证开发者」，在 Quork 上右键 → 打开 → 再次确认打开。</span>
+      </li>
+      <li>
+        <strong>授予辅助功能权限</strong>
+        <span>按提示前往「系统设置 → 隐私与安全性 → 辅助功能」勾选 Quork，自动粘贴和访达剪切需要它。</span>
+      </li>
+    </ol>
+    <div class="btn-row" style="justify-content:flex-start;margin-top:32px">
+      <a class="btn btn-primary" href="https://github.com/W-Abel-jia/Quork/releases/latest">下载最新版本</a>
+    </div>
+  </div>
+</section>
+
+<section id="faq">
+  <div class="wrap">
+    <h2>常见问题</h2>
+
+    <details>
+      <summary>为什么提示「无法验证开发者」？</summary>
+      <p>
+        因为目前用的是自签名，还没有加入 Apple 的付费开发者计划做公证。
+        右键 → 打开即可正常安装，这不代表软件被改动过——源码完全公开，你可以自己编译。
+        后续完成签名公证后这个提示会消失。
+      </p>
+    </details>
+
+    <details>
+      <summary>辅助功能开关明明是开的，Quork 还说没授权？</summary>
+      <p>
+        自签名应用每次更新，系统都会认为它是「另一个应用」，旧的授权记录就对不上了，
+        于是开关显示已开启但实际未生效。打开 Quork 面板，点权限提示条上的「修复」按钮，
+        它会清掉旧记录并引导你重新添加。
+      </p>
+    </details>
+
+    <details>
+      <summary>在密码框、API Key 输入框里为什么不能自动粘贴？</summary>
+      <p>
+        这类输入框会启用 macOS 的安全输入模式，系统禁止任何程序向它投递模拟按键——
+        这是防键盘记录的安全设计，绕不过去，所有剪贴板工具都一样。
+        此时 Quork 会提示你手动按 <kbd>⌘V</kbd>，内容已经在剪贴板里了。
+      </p>
+    </details>
+
+    <details>
+      <summary>数据存在哪里？怎么彻底删除？</summary>
+      <p>
+        在 <code>~/Library/Application Support/MyClip/</code>（历史数据库和图片文件）。
+        退出 Quork 后删掉这个目录即彻底清空。
+      </p>
+    </details>
+
+    <details>
+      <summary>会记录我的密码吗？</summary>
+      <p>
+        不会。常见密码管理器的复制内容和系统标记为机密的内容都会被跳过，不写入历史。
+        如果你有其他需要屏蔽的应用，可以提 issue 告诉我。
+      </p>
+    </details>
+
+    <details>
+      <summary>支持哪些系统？</summary>
+      <p>macOS 13.0 (Ventura) 及以上，Apple Silicon 和 Intel 都支持。</p>
+    </details>
+
+    <details>
+      <summary>要收费吗？</summary>
+      <p>目前完全免费，源码开源。</p>
+    </details>
+  </div>
+</section>
+
+<footer>
+  <div class="wrap">
+    <div class="links">
+      <a href="https://github.com/W-Abel-jia/Quork">GitHub</a>
+      <a href="https://github.com/W-Abel-jia/Quork/releases">更新日志</a>
+      <a href="https://github.com/W-Abel-jia/Quork/issues">反馈问题</a>
+      <a href="privacy.html">隐私政策</a>
+      <a href="en/">English</a>
+    </div>
+    <p>Quork 是一个人做的开源小工具。用 GRDB、KeyboardShortcuts、Sparkle 构建。</p>
+  </div>
+</footer>
+
+</body>
+</html>

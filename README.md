@@ -5,8 +5,14 @@
 <h1 align="center">Quork</h1>
 
 <p align="center">
-  轻量、快速、注重隐私的 macOS 剪贴板管理器<br>
-  住在菜单栏里，一个热键唤出你复制过的一切
+  在访达里 <kbd>⌘X</kbd> 剪切、<kbd>⌘V</kbd> 移动文件；<kbd>⌘⇧V</kbd> 找回复制过的一切。<br>
+  住在菜单栏里，数据只留在你的电脑上。
+</p>
+
+<p align="center">
+  <a href="https://github.com/W-Abel-jia/Quork/releases/latest"><b>下载最新版本</b></a> ·
+  <a href="https://w-abel-jia.github.io/Quork/">官网</a> ·
+  <a href="https://w-abel-jia.github.io/Quork/privacy.html">隐私政策</a>
 </p>
 
 <p align="center">
@@ -20,6 +26,12 @@
 
 ## ✨ 功能
 
+### ✂️ 访达剪切粘贴（最大差异点）
+- 在访达文件列表里按 `⌘X` 标记剪切、到目标文件夹按 `⌘V` 移动——**真正的剪切文件**，不是复制再删
+- 移动由访达经 Apple Events 代为执行，所以进度条、`⌘Z` 撤销、跨卷与网络盘行为都和系统原生一致
+- 只在焦点是文件列表时接管；重命名输入框里的 `⌘X` 保持原生的剪切文本
+- 同名文件自动改名而不覆盖；移动失败保留剪切状态，不会"文件没过去、记录也丢了"
+
 ### 📋 剪贴板历史
 - 自动记录复制的**文本 / 链接 / 代码 / 图片 / 文件**，按类型筛选、关键词搜索
 - 图片缩略图、来源 App 图标一目了然；选中按 `空格` 全尺寸预览（QuickLook 风格）
@@ -30,8 +42,10 @@
 ### ⚡️ 快捷回复
 - 常用话术存成模板，与历史共用一个面板（Tab 切换），双击或回车直接粘贴到当前输入框
 
-### ✂️ Finder 剪切粘贴
-- 在 Finder 文件列表里按 `⌘X` 标记剪切、`⌘V` 移动到目标目录——真正的"剪切文件"，由 Finder 代为执行，跨卷/网络盘行为与系统一致
+### 🔒 隐私与安全
+- **一切数据只存本地**：`~/Library/Application Support/MyClip/`，无任何网络上传
+- 首次启动明确征求同意后才开启记录
+- 密码管理器（1Password / Bitwarden / Enpass / 钥匙串）和系统标记为机密的内容**自动跳过**，不写入历史
 
 ### 🔒 隐私与安全
 - **一切数据只存本地**：`~/Library/Application Support/MyClip/`，无任何网络上传
@@ -82,10 +96,14 @@ cd Quork
 
 ```bash
 # 跑单元测试
-xcodebuild -project MyClip.xcodeproj -scheme Quork test -destination 'platform=macOS'
+xcodebuild -project MyClip.xcodeproj -scheme Quork -only-testing:QuorkTests test -destination 'platform=macOS'
 
 # 发布打包（Release + DMG → dist/）
 scripts/build_dmg.sh
+
+# 官网素材（截图需要终端具备「屏幕录制」权限）
+scripts/capture_screenshots.sh   # 用隔离的示例数据抓面板截图，不碰真实历史
+python3 scripts/make_og_image.py # 生成社交分享图
 ```
 
 > 目录说明：仓库名叫 Quork，但源码目录和工程文件仍沿用旧名 `MyClip*`；`MyClip.xcodeproj` 由 `project.yml` 经 XcodeGen 生成，**请勿手工编辑**。

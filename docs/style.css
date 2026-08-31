@@ -1,0 +1,414 @@
+:root {
+    --bg: #ffffff;
+    --bg-soft: #f5f5f7;
+    --bg-card: #ffffff;
+    --text: #1d1d1f;
+    --text-soft: #515154;
+    --text-dim: #86868b;
+    --accent: #0071e3;
+    --accent-soft: #e8f2fe;
+    --border: #d2d2d7;
+    --shadow: 0 4px 24px rgba(0, 0, 0, 0.08);
+    --radius: 16px;
+}
+
+@media (prefers-color-scheme: dark) {
+    :root {
+        --bg: #000000;
+        --bg-soft: #101012;
+        --bg-card: #1c1c1e;
+        --text: #f5f5f7;
+        --text-soft: #c7c7cc;
+        --text-dim: #8e8e93;
+        --accent: #2997ff;
+        --accent-soft: #10243a;
+        --border: #2c2c2e;
+        --shadow: 0 4px 24px rgba(0, 0, 0, 0.5);
+    }
+}
+
+* { box-sizing: border-box; }
+
+html { scroll-behavior: smooth; }
+
+body {
+    margin: 0;
+    background: var(--bg);
+    color: var(--text);
+    font-family: -apple-system, BlinkMacSystemFont, "SF Pro SC", "PingFang SC",
+                 "Helvetica Neue", "Microsoft YaHei", sans-serif;
+    line-height: 1.65;
+    -webkit-font-smoothing: antialiased;
+}
+
+a { color: var(--accent); text-decoration: none; }
+a:hover { text-decoration: underline; }
+
+.wrap {
+    max-width: 960px;
+    margin: 0 auto;
+    padding: 0 24px;
+}
+
+/* ---------- 顶栏 ---------- */
+.nav {
+    position: sticky;
+    top: 0;
+    z-index: 20;
+    backdrop-filter: saturate(180%) blur(20px);
+    -webkit-backdrop-filter: saturate(180%) blur(20px);
+    background: color-mix(in srgb, var(--bg) 80%, transparent);
+    border-bottom: 1px solid var(--border);
+}
+
+.nav .wrap {
+    display: flex;
+    align-items: center;
+    gap: 20px;
+    height: 52px;
+}
+
+.nav-brand {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    font-weight: 600;
+    color: var(--text);
+}
+
+.nav-brand img { width: 24px; height: 24px; border-radius: 6px; }
+
+.nav-links {
+    margin-left: auto;
+    display: flex;
+    gap: 22px;
+    font-size: 14px;
+}
+
+.nav-links a { color: var(--text-soft); }
+
+/* ---------- 首屏 ---------- */
+.hero {
+    text-align: center;
+    padding: 88px 0 56px;
+}
+
+.hero img.app-icon {
+    width: 112px;
+    height: 112px;
+    border-radius: 26px;
+    box-shadow: var(--shadow);
+}
+
+.hero h1 {
+    margin: 28px 0 12px;
+    font-size: clamp(34px, 6vw, 54px);
+    line-height: 1.15;
+    letter-spacing: -0.02em;
+}
+
+.hero .tagline {
+    margin: 0 auto;
+    max-width: 620px;
+    font-size: clamp(17px, 2.4vw, 21px);
+    color: var(--text-soft);
+}
+
+.hero .meta {
+    margin-top: 14px;
+    font-size: 13px;
+    color: var(--text-dim);
+}
+
+.btn-row {
+    margin-top: 32px;
+    display: flex;
+    gap: 12px;
+    justify-content: center;
+    flex-wrap: wrap;
+}
+
+.btn {
+    display: inline-block;
+    padding: 12px 26px;
+    border-radius: 980px;
+    font-size: 16px;
+    font-weight: 500;
+    border: 1px solid transparent;
+    transition: opacity 0.2s, background 0.2s;
+}
+
+.btn:hover { text-decoration: none; opacity: 0.85; }
+
+.btn-primary { background: var(--accent); color: #fff; }
+
+.btn-ghost {
+    border-color: var(--border);
+    color: var(--text);
+    background: transparent;
+}
+
+/* ---------- 通用区块 ---------- */
+section { padding: 64px 0; }
+
+section + section { border-top: 1px solid var(--border); }
+
+h2 {
+    font-size: clamp(26px, 3.6vw, 36px);
+    letter-spacing: -0.01em;
+    margin: 0 0 10px;
+}
+
+.section-lead {
+    color: var(--text-soft);
+    font-size: 17px;
+    margin: 0 0 36px;
+    max-width: 640px;
+}
+
+/* ---------- 卖点 ---------- */
+.pillar {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    gap: 40px;
+    align-items: center;
+    margin-bottom: 56px;
+}
+
+.pillar:last-child { margin-bottom: 0; }
+
+.pillar.reverse .pillar-text { order: 2; }
+
+.pillar h3 {
+    font-size: 24px;
+    margin: 0 0 10px;
+}
+
+.pillar p {
+    color: var(--text-soft);
+    margin: 0 0 12px;
+}
+
+.pillar-media {
+    background: var(--bg-soft);
+    border: 1px solid var(--border);
+    border-radius: var(--radius);
+    padding: 12px;
+    text-align: center;
+}
+
+.pillar-media img {
+    max-width: 100%;
+    border-radius: 10px;
+    display: block;
+    margin: 0 auto;
+}
+
+.badge {
+    display: inline-block;
+    font-size: 12px;
+    font-weight: 600;
+    padding: 3px 10px;
+    border-radius: 980px;
+    background: var(--accent-soft);
+    color: var(--accent);
+    margin-bottom: 12px;
+}
+
+/* ---------- 功能栅格 ---------- */
+.grid {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(240px, 1fr));
+    gap: 20px;
+}
+
+.card {
+    background: var(--bg-card);
+    border: 1px solid var(--border);
+    border-radius: var(--radius);
+    padding: 22px;
+}
+
+.card h4 {
+    margin: 0 0 6px;
+    font-size: 16px;
+}
+
+.card p {
+    margin: 0;
+    font-size: 14px;
+    color: var(--text-soft);
+}
+
+.card .ico { font-size: 22px; display: block; margin-bottom: 10px; }
+
+/* ---------- 隐私 ---------- */
+.privacy-block {
+    background: var(--bg-soft);
+    border-radius: var(--radius);
+    padding: 36px;
+}
+
+.privacy-list {
+    list-style: none;
+    padding: 0;
+    margin: 20px 0 0;
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(260px, 1fr));
+    gap: 14px;
+}
+
+.privacy-list li {
+    padding-left: 26px;
+    position: relative;
+    color: var(--text-soft);
+    font-size: 15px;
+}
+
+.privacy-list li::before {
+    content: "✓";
+    position: absolute;
+    left: 0;
+    color: #34c759;
+    font-weight: 700;
+}
+
+/* ---------- 快捷键表 ---------- */
+table.keys {
+    width: 100%;
+    border-collapse: collapse;
+    font-size: 15px;
+}
+
+table.keys td {
+    padding: 11px 8px;
+    border-bottom: 1px solid var(--border);
+    color: var(--text-soft);
+}
+
+table.keys td:first-child {
+    width: 190px;
+    color: var(--text);
+    white-space: nowrap;
+}
+
+kbd {
+    display: inline-block;
+    padding: 2px 7px;
+    font: inherit;
+    font-size: 13px;
+    background: var(--bg-soft);
+    border: 1px solid var(--border);
+    border-bottom-width: 2px;
+    border-radius: 6px;
+    color: var(--text);
+}
+
+/* ---------- 安装步骤 ---------- */
+.steps {
+    counter-reset: step;
+    list-style: none;
+    padding: 0;
+    margin: 0;
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(250px, 1fr));
+    gap: 22px;
+}
+
+.steps li {
+    counter-increment: step;
+    background: var(--bg-card);
+    border: 1px solid var(--border);
+    border-radius: var(--radius);
+    padding: 22px;
+}
+
+.steps li::before {
+    content: counter(step);
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    width: 28px;
+    height: 28px;
+    border-radius: 50%;
+    background: var(--accent);
+    color: #fff;
+    font-size: 14px;
+    font-weight: 600;
+    margin-bottom: 12px;
+}
+
+.steps strong { display: block; margin-bottom: 4px; }
+
+.steps span { font-size: 14px; color: var(--text-soft); }
+
+/* ---------- FAQ ---------- */
+details {
+    border-bottom: 1px solid var(--border);
+    padding: 16px 0;
+}
+
+details summary {
+    cursor: pointer;
+    font-weight: 500;
+    font-size: 16px;
+    list-style: none;
+}
+
+details summary::-webkit-details-marker { display: none; }
+
+details summary::before {
+    content: "＋";
+    color: var(--accent);
+    margin-right: 10px;
+    font-weight: 400;
+}
+
+details[open] summary::before { content: "－"; }
+
+details p {
+    margin: 12px 0 0 26px;
+    color: var(--text-soft);
+    font-size: 15px;
+}
+
+/* ---------- 页脚 ---------- */
+footer {
+    border-top: 1px solid var(--border);
+    padding: 36px 0 56px;
+    font-size: 13px;
+    color: var(--text-dim);
+}
+
+footer .links {
+    display: flex;
+    gap: 20px;
+    flex-wrap: wrap;
+    margin-bottom: 12px;
+}
+
+/* ---------- 正文页（隐私政策） ---------- */
+.doc {
+    max-width: 720px;
+    padding: 56px 24px 80px;
+    margin: 0 auto;
+}
+
+.doc h1 { font-size: 34px; margin-bottom: 4px; }
+.doc h2 { font-size: 21px; margin: 36px 0 8px; }
+.doc p, .doc li { color: var(--text-soft); }
+.doc .updated { color: var(--text-dim); font-size: 14px; margin-top: 0; }
+
+/* ---------- 响应式 ---------- */
+@media (max-width: 760px) {
+    .hero { padding: 56px 0 40px; }
+    .pillar { grid-template-columns: 1fr; gap: 22px; }
+    .pillar.reverse .pillar-text { order: 0; }
+    /* 六个导航项在手机上撑破视口，导致整页横向溢出、正文被切掉。
+       小屏只留 GitHub，锚点用滚动就够了 */
+    .nav-links a.secondary { display: none; }
+    .nav-links { gap: 14px; font-size: 13px; }
+    .privacy-block { padding: 24px; }
+    table.keys td:first-child { width: auto; }
+    section { padding: 48px 0; }
+}

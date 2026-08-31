@@ -30,6 +30,14 @@ macOS clipboard manager (SwiftUI, MVVM). Repo dir is `MyClip` but the built app/
 
 - `PLAN.md` — architecture decisions (MVVM/DI rationale), storage schema, clipboard-monitoring strategy (DistributedNotification + changeCount polling, hash dedup), phased roadmap.
 
+## 官网与素材（docs/）
+
+- 站点是纯静态、无构建的 GitHub Pages：`docs/index.html`（中文落地页）、`docs/privacy.html`、`docs/en/index.html`（英文骨架）、`docs/style.css`。上线需在仓库 Settings → Pages 选 `main` 分支 `/docs`。
+- 截图/动图放 `docs/assets/`，文件名见 `docs/assets/README.md`；缺失时页面自动降级为「截图即将补充」占位，不会破版。
+- `scripts/capture_screenshots.sh` 用 `QUORK_DEMO_PANEL`（history/snippets/preview/settings）+ `QUORK_DATA_DIR` 两个环境变量驱动截图取景，示例数据由 `scripts/seed_demo_data.py` 写进临时目录，**不读写真实历史**。两个坑：必须用 `open -n --env` 启动（直接执行二进制的进程不被 LaunchServices 激活，窗口不参与合成，`screencapture` 会报 could not create image from window）；`screencapture` 需要终端有「屏幕录制」权限，否则整条链路失败。
+- `scripts/make_og_image.py` 生成 1200×630 分享图。PIL 不做字体回退：PingFang 在新版 macOS 位于 `/System/Library/AssetsV2/...`，找不到会退成宋体；`⌘` 在 PingFang 无字形，需用 Menlo 逐字补画。
+- 推广文稿在 `docs/promo/`（少数派长文、各平台短文案、GIF 分镜），不参与站点构建。
+
 ## 自动更新（Sparkle）
 
 - 发布新版本：`scripts/build_dmg.sh` → `scripts/make_appcast.sh <版本> <build号> <dmg>` → 提交 `appcast.xml`；GitHub Release 建 `v<版本>` tag 并把 DMG 传为附件。

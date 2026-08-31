@@ -41,6 +41,9 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate {
     /// 用于防止密码框/安全输入等场景把刚显示的面板立刻收掉
     var panelShownAt: Date = .distantPast
 
+    /// 截图取景模式（QUORK_DEMO_PANEL）：面板不因失焦自动隐藏，方便抓图
+    var isDemoMode = false
+
     // MARK: - 生命周期
 
     /// 数据库降级原因（nil = 正常）。供设置页/横幅展示
@@ -48,6 +51,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate {
 
     func applicationDidFinishLaunching(_ notification: Notification) {
         Self.shared = self
+        // 截图取景模式：面板不自动隐藏、不启动剪贴板监控（免得把当前剪贴板写进示例库）
+        isDemoMode = ProcessInfo.processInfo.environment["QUORK_DEMO_PANEL"] != nil
         do {
             store = try ClipboardStore()
         } catch {
@@ -84,10 +89,10 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate {
         }
 
         // 首次启动需取得"记录剪贴板"同意；拒绝则不启动监控（仍可用 Finder 剪切/热键等其余功能）
-        if requestConsentIfNeeded() {
+        if requestConsentIfNeeded() && !isDemoMode {
             startMonitoring()
         } else {
-            AppLog.app.info("用户未同意记录剪贴板，监控未启动")
+            AppLog.app.info("未启动剪贴板监控（未同意或处于截图模式）")
         }
         // 启动 Finder 剪切接管（需要 Accessibility 权限）
         // 权限可能尚未授予，监听权限变化自动启动
@@ -120,6 +125,43 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate {
         historyVM.loadAll()
 
         AppLog.app.info("Quork 启动完成")
+
+        presentDemoStateIfRequested()
+    }
+
+    /// 官网/文档截图用的取景钩子：只在设置了 QUORK_DEMO_PANEL 环境变量时生效，
+    /// 让 scripts/capture_screenshots.sh 能重复截出同样构图的图，不必手工摆窗口。
+    /// 取值 history / snippets / preview / settings。
+    private func presentDemoStateIfRequested() {
+        guard let mode = ProcessInfo.processInfo.environment["QUORK_DEMO_PANEL"] else { return }
+        DispatchQueue.main.asyncAfter(deadline: .now() + 0.8) { [weak self] in
+            guard let self else { return }
+            switch mode {
+            case "settings":
+                self.openSettings()
+            case "snippets":
+                self.showPanel(tab: .snippets)
+            case "preview":
+                self.showPanel(tab: .history)
+                DispatchQueue.main.asyncAfter(deadline: .now() + 0.6) {
+                    self.historyVM.selectedIndex = 0
+                    self.historyVM.togglePreview()
+                }
+            default:
+                self.showPanel(tab: .history)
+            }
+            // 截图要构图稳定：把窗口放到主屏幕中央，而不是跟着鼠标
+            DispatchQueue.main.asyncAfter(deadline: .now() + 0.3) {
+                guard let screen = NSScreen.main else { return }
+                for window in [self.panel as NSWindow?, self.settingsWindow].compactMap({ $0 })
+                where window.isVisible {
+                    let size = window.frame.size
+                    window.setFrameOrigin(NSPoint(
+                        x: screen.frame.midX - size.width / 2,
+                        y: screen.frame.midY - size.height / 2))
+                }
+            }
+        }
     }
 
     // MARK: - 首次启动同意

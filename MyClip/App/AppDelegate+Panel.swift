@@ -116,6 +116,8 @@ extension AppDelegate {
             guard let self, let window = notification.object as? NSWindow else { return }
             guard window === self.panel else { return }
             guard !window.isKeyWindow, window.isVisible else { return }
+            // 截图取景模式：面板要一直留在屏幕上等 screencapture 抓
+            if self.isDemoMode { return }
             // 面板上挂着 sheet（如"添加模板"）时，key window 是 sheet 而不是面板——
             // 这属于面板自己的编辑流程，不能当作失焦隐藏，否则面板连 sheet 一起消失
             if window.attachedSheet != nil { return }

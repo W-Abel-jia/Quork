@@ -1,0 +1,128 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Quork — Cut and paste files in Finder, at last</title>
+<meta name="description" content="Quork is a macOS menu bar app that finally brings ⌘X / ⌘V file moving to Finder, plus a clipboard history and snippet manager. Everything stays on your Mac.">
+<meta property="og:title" content="Quork — Cut and paste files in Finder, at last">
+<meta property="og:description" content="Finder ⌘X/⌘V file moving + clipboard history + snippets. Fully local, no tracking, free.">
+<meta property="og:type" content="website">
+<meta property="og:image" content="https://w-abel-jia.github.io/Quork/assets/og.png">
+<link rel="icon" href="../icon.png">
+<link rel="stylesheet" href="../style.css">
+</head>
+<body>
+
+<nav class="nav">
+  <div class="wrap">
+    <a class="nav-brand" href="#top"><img src="../icon.png" alt="Quork"> Quork</a>
+    <div class="nav-links">
+      <a class="secondary" href="#features">Features</a>
+      <a class="secondary" href="#privacy">Privacy</a>
+      <a href="https://github.com/W-Abel-jia/Quork">GitHub</a>
+      <a href="../">中文</a>
+    </div>
+  </div>
+</nav>
+
+<header class="hero" id="top">
+  <div class="wrap">
+    <img class="app-icon" src="../icon.png" alt="Quork app icon">
+    <h1>Cut and paste files in Finder, at last</h1>
+    <p class="tagline">
+      After two decades, Finder still has no “Cut”. Quork fixes that: press <kbd>⌘X</kbd> on
+      your files, go to any folder, press <kbd>⌘V</kbd> — they move instead of copy.
+      A capable clipboard history comes along for the ride.
+    </p>
+    <div class="btn-row">
+      <a class="btn btn-primary" href="https://github.com/W-Abel-jia/Quork/releases/latest">Download free</a>
+      <a class="btn btn-ghost" href="https://github.com/W-Abel-jia/Quork">View source</a>
+    </div>
+    <p class="meta">macOS 13.0+ · Apple Silicon &amp; Intel · Free · Open source</p>
+  </div>
+</header>
+
+<section id="features">
+  <div class="wrap">
+    <h2>What it does</h2>
+    <p class="section-lead">Three things, done properly.</p>
+    <div class="grid">
+      <div class="card">
+        <span class="ico">✂️</span>
+        <h4>Real cut in Finder</h4>
+        <p>
+          <kbd>⌘X</kbd> marks files, <kbd>⌘V</kbd> moves them. Finder itself performs the move,
+          so progress, undo and cross-volume behaviour match the system. Name clashes are
+          renamed, never overwritten. Text fields in Finder keep their normal ⌘X.
+        </p>
+      </div>
+      <div class="card">
+        <span class="ico">📋</span>
+        <h4>Clipboard history</h4>
+        <p>
+          <kbd>⌘⇧V</kbd> brings up everything you copied — text, images, files, links, code.
+          Search, filter by type, star favourites, preview with <kbd>Space</kbd>,
+          paste straight back with <kbd>⏎</kbd>. Plain text by default, rich text optional.
+        </p>
+      </div>
+      <div class="card">
+        <span class="ico">⚡️</span>
+        <h4>Snippets</h4>
+        <p>
+          Store the phrases you retype all day and paste them with <kbd>⌘⇧R</kbd>.
+          Same panel, separate tab, fully keyboard driven.
+        </p>
+      </div>
+    </div>
+  </div>
+</section>
+
+<section id="privacy">
+  <div class="wrap">
+    <div class="privacy-block">
+      <h2>Your clipboard never leaves your Mac</h2>
+      <ul class="privacy-list">
+        <li>Stored in a local SQLite database, no server involved</li>
+        <li>No account, no cloud sync, no analytics or telemetry</li>
+        <li>The only network request is the update check</li>
+        <li>Password managers (1Password, Bitwarden, Enpass, Keychain) are skipped</li>
+        <li>Content marked concealed by macOS is never recorded</li>
+        <li>Asks for your consent before recording anything</li>
+        <li>Delete the data folder to wipe everything; source is public</li>
+      </ul>
+      <p style="margin-top:22px;font-size:14px">
+        See the <a href="../privacy.html">privacy policy</a> (Chinese).
+      </p>
+    </div>
+  </div>
+</section>
+
+<section>
+  <div class="wrap">
+    <h2>Installing</h2>
+    <p class="section-lead">
+      Quork is currently self-signed, so the first launch needs one extra confirmation.
+    </p>
+    <ol class="steps">
+      <li><strong>Drag to Applications</strong><span>Open the DMG and drop Quork into your Applications folder.</span></li>
+      <li><strong>Right-click → Open</strong><span>If macOS says the developer cannot be verified, right-click the app and choose Open.</span></li>
+      <li><strong>Grant Accessibility</strong><span>System Settings → Privacy &amp; Security → Accessibility → enable Quork. Needed for auto-paste and Finder cut.</span></li>
+    </ol>
+  </div>
+</section>
+
+<footer>
+  <div class="wrap">
+    <div class="links">
+      <a href="https://github.com/W-Abel-jia/Quork">GitHub</a>
+      <a href="https://github.com/W-Abel-jia/Quork/releases">Changelog</a>
+      <a href="https://github.com/W-Abel-jia/Quork/issues">Report an issue</a>
+      <a href="../">中文</a>
+    </div>
+    <p>A one-person open source project. Built with GRDB, KeyboardShortcuts and Sparkle.</p>
+  </div>
+</footer>
+
+</body>
+</html>

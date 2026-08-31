@@ -16,13 +16,19 @@ final class ClipboardStore: @unchecked Sendable {
 
     convenience init() throws {
         let fm = FileManager.default
-        let appSupport = try fm.url(
-            for: .applicationSupportDirectory,
-            in: .userDomainMask,
-            appropriateFor: nil,
-            create: true
-        )
-        let dataDirectory = appSupport.appendingPathComponent("MyClip", isDirectory: true)
+        let dataDirectory: URL
+        if let override = ProcessInfo.processInfo.environment["QUORK_DATA_DIR"] {
+            // 截图取景 / 测试用的数据目录覆盖，正式运行不会设这个变量
+            dataDirectory = URL(fileURLWithPath: override, isDirectory: true)
+        } else {
+            let appSupport = try fm.url(
+                for: .applicationSupportDirectory,
+                in: .userDomainMask,
+                appropriateFor: nil,
+                create: true
+            )
+            dataDirectory = appSupport.appendingPathComponent("MyClip", isDirectory: true)
+        }
         try fm.createDirectory(at: dataDirectory, withIntermediateDirectories: true)
 
         let dbURL = dataDirectory.appendingPathComponent(AppConstants.dbFileName)
