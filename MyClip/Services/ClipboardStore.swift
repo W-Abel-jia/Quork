@@ -129,18 +129,44 @@ final class ClipboardStore: @unchecked Sendable {
         AppLog.store.info("数据库迁移完成")
     }
 
+    /// 数据版本：任何写操作 +1。HistoryViewModel 据此跳过"数据没变"的重复加载，
+    /// 也用于判断 totalCount 缓存是否失效
+    private let versionLock = NSLock()
+    private var _dataVersion = 0
+
+    var dataVersion: Int {
+        versionLock.lock(); defer { versionLock.unlock() }
+        return _dataVersion
+    }
+
+    private func bumpVersion() {
+        versionLock.lock(); _dataVersion &+= 1; versionLock.unlock()
+    }
+
+    /// 列表行查询选择的列：排除 rtf_data（BLOB 是富文本的最大体积头，列表/搜索
+    /// 每次翻页都物化全部命中行，带上它白白搬运大量字节）。GRDB 对行中缺失的
+    /// 可选列解码为 nil，ClipboardItem.rtfData 恰好是可选属性；
+    /// 复制/预览需要富文本时用 loadFullItem(id:) 按需补查
+    private static let listColumns: [Column] = [
+        Column("id"), Column("content"), Column("type"), Column("timestamp"),
+        Column("data_path"), Column("preview"), Column("is_favorite"),
+        Column("hash"), Column("app_source")
+    ]
+
     // MARK: - CRUD
 
-    /// 插入一条记录（超过最大条数时自动删除最旧的非收藏记录）
-    func insert(_ item: ClipboardItem) throws {
-        let removedImages = try db.write { db -> [ClipboardItem] in
+    /// 插入一条记录（超过最大条数时自动删除最旧的非收藏记录）。
+    /// 返回插入并淘汰后的总条数（满库时不变），供通知携带最新 count。
+    @discardableResult
+    func insert(_ item: ClipboardItem) throws -> Int {
+        let (removedImages, count) = try db.write { db -> ([ClipboardItem], Int) in
             var copy = item
             try copy.insert(db)
 
             // 超过最大记录数时删除最旧的非收藏记录
             let limit = currentMaxItems()
             let count = try ClipboardItem.fetchCount(db)
-            guard count > limit else { return [] }
+            guard count > limit else { return ([], count) }
 
             let excess = count - limit
             let removed = try ClipboardItem
@@ -151,9 +177,20 @@ final class ClipboardStore: @unchecked Sendable {
             _ = try ClipboardItem
                 .filter(keys: removed.map(\.id))
                 .deleteAll(db)
-            return removed
+            return (removed, count - excess)
         }
         removeImageFiles(for: removedImages)
+        bumpVersion()
+
+        // 运行期维护触发（每 N 次插入，与 6h 定时先到为准）
+        insertsSinceMaintenance += 1
+        if insertsSinceMaintenance >= Self.maintenanceInsertThreshold {
+            insertsSinceMaintenance = 0
+            DispatchQueue.global(qos: .utility).async { [weak self] in
+                self?.runMaintenanceCycle(reason: "插入计数")
+            }
+        }
+        return count
     }
 
     /// 清理数据库中已不存在引用的图片文件。
@@ -187,14 +224,43 @@ final class ClipboardStore: @unchecked Sendable {
     /// 启动时执行一次自动清理（后台队列：过期记录清理 + 孤儿图片扫描 + 空间回收）。
     /// 历史图片多时是大量文件 I/O，绝不能跑在主线程阻塞启动。
     func performStartupCleanup() {
-        let days = UserDefaults.standard.integer(forKey: "autoCleanupDays")
-        DispatchQueue.global(qos: .utility).async {
-            if days > 0 {
-                try? self.cleanupOlderThan(days: days)
-            }
-            self.cleanupOrphanedImageFiles()
-            self.vacuumIfBloated()
+        runMaintenanceCycle(reason: "启动")
+    }
+
+    // MARK: - 运行期维护
+
+    /// 菜单栏应用常年不重启，而清理/VACUUM/checkpoint 只在启动跑一次的话，
+    /// freelist 空页与 WAL 高水位会随时间缓慢劣化——表现为越用越慢、重启才恢复。
+    /// 这里挂周期维护：每 6 小时一次，或每 1000 次插入触发，两者先到为准。
+    private static let maintenanceInterval: TimeInterval = 6 * 3600
+    private static let maintenanceInsertThreshold = 1000
+    private var insertsSinceMaintenance = 0
+
+    func startPeriodicMaintenance() {
+        scheduleMaintenanceCycle(after: Self.maintenanceInterval)
+    }
+
+    private func scheduleMaintenanceCycle(after interval: TimeInterval) {
+        DispatchQueue.global(qos: .utility).asyncAfter(deadline: .now() + interval) { [weak self] in
+            guard let self else { return }
+            self.runMaintenanceCycle(reason: "定时")
+            self.scheduleMaintenanceCycle(after: Self.maintenanceInterval)
         }
+    }
+
+    /// 维护步骤全部幂等或有阈值守卫，定时与插入触发并发执行也安全
+    private func runMaintenanceCycle(reason: String) {
+        let days = UserDefaults.standard.integer(forKey: "autoCleanupDays")
+        if days > 0 {
+            try? cleanupOlderThan(days: days)
+        }
+        cleanupOrphanedImageFiles()
+        vacuumIfBloated()
+        // WAL 高水位截断：VACUUM 回收出的空间不被 WAL 文件占回去
+        try? db.writeWithoutTransaction { db in
+            _ = try Row.fetchOne(db, sql: "PRAGMA wal_checkpoint(TRUNCATE)")
+        }
+        AppLog.store.debug("运行期维护完成（\(reason)）")
     }
 
     /// 空间回收：达到上限后每次插入都要淘汰一条最旧记录，删掉的页进 freelist
@@ -235,21 +301,24 @@ final class ClipboardStore: @unchecked Sendable {
         }
     }
 
-    /// 按时间倒序加载历史
+    /// 按时间倒序加载历史（不含 rtf_data，见 listColumns）
     func loadItems(limit: Int = AppConstants.maxItems, offset: Int = 0) throws -> [ClipboardItem] {
         try db.read { db in
             try ClipboardItem
+                .select(Self.listColumns)
                 .order(Column("is_favorite").desc, Column("timestamp").desc)
                 .limit(limit, offset: offset)
                 .fetchAll(db)
         }
     }
 
-    /// 搜索（preview 字段 LIKE）
+    /// 搜索（preview 字段 LIKE；不含 rtf_data）
     func search(keyword: String, type: ClipboardItemType? = nil, favoriteOnly: Bool = false, limit: Int = AppConstants.maxItems, offset: Int = 0) throws -> [ClipboardItem] {
         let pattern = "%\(keyword)%"
         return try db.read { db in
-            var request = ClipboardItem.filter(Column("preview").like(pattern))
+            var request = ClipboardItem
+                .select(Self.listColumns)
+                .filter(Column("preview").like(pattern))
             if let type = type {
                 request = request.filter(Column("type") == type.rawValue)
             }
@@ -263,10 +332,12 @@ final class ClipboardStore: @unchecked Sendable {
         }
     }
 
-    /// 按类型筛选
+    /// 按类型筛选（不含 rtf_data）
     func loadByType(_ type: ClipboardItemType, favoriteOnly: Bool = false, limit: Int = AppConstants.maxItems, offset: Int = 0) throws -> [ClipboardItem] {
         try db.read { db in
-            var request = ClipboardItem.filter(Column("type") == type.rawValue)
+            var request = ClipboardItem
+                .select(Self.listColumns)
+                .filter(Column("type") == type.rawValue)
             if favoriteOnly {
                 request = request.filter(Column("is_favorite") == true)
             }
@@ -277,10 +348,11 @@ final class ClipboardStore: @unchecked Sendable {
         }
     }
 
-    /// 只看收藏（按时间倒序）
+    /// 只看收藏（按时间倒序；不含 rtf_data）
     func loadFavorites(limit: Int = AppConstants.maxItems, offset: Int = 0) throws -> [ClipboardItem] {
         try db.read { db in
             try ClipboardItem
+                .select(Self.listColumns)
                 .filter(Column("is_favorite") == true)
                 .order(Column("timestamp").desc)
                 .limit(limit, offset: offset)
@@ -288,14 +360,24 @@ final class ClipboardStore: @unchecked Sendable {
         }
     }
 
+    /// 取完整记录（含 rtf_data）：列表查询裁掉了 BLOB 列，
+    /// 复制/预览需要富文本时按 id 按需补查（低频路径）
+    func loadFullItem(id: String) throws -> ClipboardItem? {
+        try db.read { db in
+            try ClipboardItem.fetchOne(db, key: id)
+        }
+    }
+
     /// 删除单条。返回被删除的记录，图片文件由调用方在撤销窗口结束后清理。
     @discardableResult
     func delete(id: String) throws -> ClipboardItem? {
-        try db.write { db in
+        let removed = try db.write { db -> ClipboardItem? in
             guard let item = try ClipboardItem.fetchOne(db, key: id) else { return nil }
             _ = try ClipboardItem.deleteOne(db, key: id)
             return item
         }
+        if removed != nil { bumpVersion() }
+        return removed
     }
 
     /// 清理一条已不再需要撤销的图片记录对应的文件。
@@ -335,6 +417,7 @@ final class ClipboardStore: @unchecked Sendable {
                 try item.update(db)
             }
         }
+        bumpVersion()
     }
 
     /// 清空全部（保留收藏）
@@ -351,6 +434,7 @@ final class ClipboardStore: @unchecked Sendable {
             return removed
         }
         removeImageFiles(for: removedImages)
+        bumpVersion()
     }
 
     /// 清理超过天数的记录（保留收藏）
@@ -365,6 +449,7 @@ final class ClipboardStore: @unchecked Sendable {
             return removed
         }
         removeImageFiles(for: removedImages)
+        bumpVersion()
         AppLog.store.info("已清理 \(days) 天前的记录")
     }
 
@@ -390,11 +475,13 @@ final class ClipboardStore: @unchecked Sendable {
             var copy = snippet
             try copy.insert(db)
         }
+        bumpVersion()
     }
 
     func deleteSnippet(id: String) throws {
         try db.write { db in
             _ = try ClipSnippet.deleteOne(db, key: id)
         }
+        bumpVersion()
     }
 }

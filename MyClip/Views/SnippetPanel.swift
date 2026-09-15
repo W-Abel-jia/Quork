@@ -42,7 +42,9 @@ struct SnippetListView: View {
             addSheet
         }
         .onAppear {
-            viewModel.loadAll()
+            // 面板 orderOut/orderFront 会重复触发 onAppear：数据没变就跳过，
+            // 真正的加载收口在 AppDelegate.showPanel
+            viewModel.loadIfDataChanged()
         }
     }
 
@@ -68,9 +70,8 @@ struct SnippetListView: View {
                 }
                 .onChange(of: viewModel.selectedIndex) { idx in
                     if let idx, idx < viewModel.snippets.count {
-                        withAnimation(.easeOut(duration: 0.15)) {
-                            proxy.scrollTo(viewModel.snippets[idx].id, anchor: .center)
-                        }
+                        // 不加动画：连按 ↑↓ 时动画会排队发黏（与历史列表对齐）
+                        proxy.scrollTo(viewModel.snippets[idx].id, anchor: .center)
                     }
                 }
             }

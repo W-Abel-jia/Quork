@@ -133,6 +133,7 @@ final class FinderCutManager {
         let (source, rl, tap) = withLock {
             lifecycleGeneration += 1
             restartScheduled = false
+            timeoutCount = 0
             _isRunning = false
             operationInProgress = false
             cutFiles.removeAll()
@@ -194,20 +195,31 @@ final class FinderCutManager {
 
     /// tap 暂停后的延迟自动恢复（去重 + 退避 + 生命周期校验）
     private func scheduleTapReenable(reason: String) {
-        let scheduled = withLock { () -> Bool in
-            guard _isRunning, !restartScheduled else { return false }
+        let count = withLock { () -> Int? in
+            guard _isRunning, !restartScheduled else { return nil }
             restartScheduled = true
             timeoutCount += 1
-            return true
+            return timeoutCount
         }
-        guard scheduled else { return }
+        guard let count else { return }
 
-        let (gen, count) = withLock { (lifecycleGeneration, timeoutCount) }
         let delay = min(Double(count), 5.0)
         AppLog.app.warning("FinderCut: tap 被系统暂停（\(reason)），将在 \(Int(delay)) 秒后恢复")
+        enqueueReenableAttempt(after: delay)
+    }
 
+    /// 执行恢复（可递归推迟：安全输入期间系统会立刻再禁用 tap，硬 enable 只会形成
+    /// "禁用→退避→启用→再禁用"的空转循环，还每次把 timeoutCount 再 +1 让退避永久饱和）
+    private func enqueueReenableAttempt(after delay: TimeInterval) {
+        let gen = withLock { lifecycleGeneration }
         DispatchQueue.global().asyncAfter(deadline: .now() + delay) { [weak self] in
             guard let self else { return }
+            // 安全输入（密码框/API Key）期间不做 enable，固定 2s 后再看。
+            // 推迟不加计数、不动 restartScheduled，退出循环要靠安全输入结束
+            if SecureInput.isEnabled {
+                self.enqueueReenableAttempt(after: 2.0)
+                return
+            }
             let tap = self.withLock { () -> CFMachPort? in
                 guard self._isRunning, self.lifecycleGeneration == gen else { return nil }
                 self.restartScheduled = false
@@ -215,6 +227,9 @@ final class FinderCutManager {
             }
             if let tap {
                 CGEvent.tapEnable(tap: tap, enable: true)
+                // 恢复成功即清零退避计数，避免 delay 永久饱和在 5 秒上限
+                self.withLock { self.timeoutCount = 0 }
+                AppLog.app.info("FinderCut: tap 已恢复")
             }
         }
     }

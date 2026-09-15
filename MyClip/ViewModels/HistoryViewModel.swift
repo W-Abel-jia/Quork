@@ -19,7 +19,9 @@ final class HistoryViewModel: ObservableObject {
     @Published var searchText: String = ""
     @Published var selectedType: ClipboardItemType? = nil
     @Published var showFavoritesOnly = false
-    @Published private(set) var isLoading = false
+    /// 普通 var 而非 @Published：没有任何视图读取它，旧声明每次 reload
+    /// 白触发两轮 MainWindow 全面板重算
+    var isLoading = false
 
     // 键盘选中
     @Published var selectedIndex: Int? = nil
@@ -53,6 +55,14 @@ final class HistoryViewModel: ObservableObject {
     /// 代际已过期就直接丢弃，防止慢的旧搜索结果覆盖新的列表状态。
     private var requestGeneration = 0
 
+    /// 上次加载完成时的 store.dataVersion。showPanel 据此跳过"数据没变"的
+    /// 整轮 reload；totalCount 也只在 version 变化时才重新 COUNT
+    private var dataVersionAtLastLoad = -1
+
+    /// showPanel 程序化重置时的抑制计数：>0 时筛选 sink 不触发 applyFilter，
+    /// 避免"重置搜索词/收藏筛选"引发级联 reload（一次呼出最多 3 次全量查询）
+    private var filterSuspendCount = 0
+
     /// 监听新记录通知，触发刷新
     var onItemCopied: (() -> Void)?
     var onPasteRequested: (() -> Void)?
@@ -62,6 +72,24 @@ final class HistoryViewModel: ObservableObject {
         self.monitor = monitor
         self.isStoreDegraded = store.isDegraded
         setupSearchBinding()
+        setupInsertObserver()
+    }
+
+    /// 程序化重置（showPanel 用）：期间 @Published 赋值不触发筛选 sink
+    func performSilentReset(_ body: () -> Void) {
+        filterSuspendCount += 1
+        body()
+        filterSuspendCount -= 1
+    }
+
+    /// showPanel 调用：数据自上次加载以来没变且非筛选态 → 跳过整轮 reload
+    /// （呼出从"2 条 SQL + 全列表重建"变成零成本）
+    func loadIfDataChanged() {
+        let unchanged = store.dataVersion == dataVersionAtLastLoad
+        if unchanged && !isFiltering && !items.isEmpty {
+            return
+        }
+        loadAll()
     }
 
     // MARK: - 分页计算
@@ -118,6 +146,24 @@ final class HistoryViewModel: ObservableObject {
             previewItem = nil
         } else if let idx = selectedIndex, idx < items.count {
             previewItem = items[idx]
+            enrichPreviewWithRichText(items[idx])
+        }
+    }
+
+    /// 预览富文本按需补查：列表查询裁掉了 rtf_data 列，预览要渲染格式时按 id 补取
+    private func enrichPreviewWithRichText(_ item: ClipboardItem) {
+        guard UserDefaults.standard.bool(forKey: "preserveRichText"),
+              item.rtfData == nil,
+              item.type == .text || item.type == .link || item.type == .code
+        else { return }
+        let store = self.store
+        let id = item.id
+        Task.detached(priority: .utility) { [weak self] in
+            guard let full = try? store.loadFullItem(id: id), let rtf = full.rtfData else { return }
+            await MainActor.run {
+                guard self?.previewItem?.id == id else { return }
+                self?.previewItem?.rtfData = rtf
+            }
         }
     }
 
@@ -129,6 +175,7 @@ final class HistoryViewModel: ObservableObject {
         guard previewItem != nil,
               let idx = selectedIndex, idx < items.count else { return }
         previewItem = items[idx]
+        enrichPreviewWithRichText(items[idx])
     }
 
     func pasteSelected() {
@@ -154,6 +201,9 @@ final class HistoryViewModel: ObservableObject {
         let offset = currentPage * pageSize
         let size = pageSize
         let store = self.store   // 在 MainActor 上取出引用，detached 闭包内不再访问隔离属性
+        let versionNow = store.dataVersion
+        // totalCount 缓存：数据没变就不重复 COUNT(*)
+        let cachedCount = (versionNow == dataVersionAtLastLoad) ? totalCount : nil
         requestGeneration += 1
         let gen = requestGeneration
         // Task.detached：GRDB 查询放后台。普通 Task 会继承 @MainActor，
@@ -163,7 +213,7 @@ final class HistoryViewModel: ObservableObject {
             do {
                 let started = Date()
                 let items = try store.loadItems(limit: size, offset: offset)
-                let count = (try? store.count()) ?? 0
+                let count = cachedCount ?? ((try? store.count()) ?? 0)
                 let elapsed = Date().timeIntervalSince(started)
                 if elapsed > 0.05 {
                     // 留一条诊断线索：翻页/呼出慢时先确认查询本身有多慢
@@ -173,6 +223,7 @@ final class HistoryViewModel: ObservableObject {
                     guard self.requestGeneration == gen else { return }
                     self.items = items
                     self.totalCount = count
+                    self.dataVersionAtLastLoad = versionNow
                     self.isLoading = false
                     self.selectedIndex = items.isEmpty ? nil : 0
                     self.previewItem = nil
@@ -198,6 +249,7 @@ final class HistoryViewModel: ObservableObject {
             .debounce(for: .seconds(AppConstants.searchDebounce), scheduler: RunLoop.main)
             .sink { [weak self] keyword in
                 guard let self else { return }
+                guard self.filterSuspendCount == 0 else { return }
                 self.applyFilter(keyword: keyword, type: self.selectedType,
                                  favoritesOnly: self.showFavoritesOnly)
             }
@@ -207,6 +259,7 @@ final class HistoryViewModel: ObservableObject {
             .removeDuplicates()
             .sink { [weak self] type in
                 guard let self else { return }
+                guard self.filterSuspendCount == 0 else { return }
                 self.applyFilter(keyword: self.searchText, type: type,
                                  favoritesOnly: self.showFavoritesOnly)
             }
@@ -216,8 +269,39 @@ final class HistoryViewModel: ObservableObject {
             .removeDuplicates()
             .sink { [weak self] on in
                 guard let self else { return }
+                guard self.filterSuspendCount == 0 else { return }
                 self.applyFilter(keyword: self.searchText, type: self.selectedType,
                                  favoritesOnly: on)
+            }
+            .store(in: &cancellables)
+    }
+
+    /// 监控写入新记录后通知这里：第 0 页且非筛选态时头部插入一行，
+    /// 不用整轮 reload（也修掉了"面板开着时新记录不可见"的旧问题）
+    private func setupInsertObserver() {
+        NotificationCenter.default
+            .publisher(for: .clipboardItemInserted)
+            .receive(on: RunLoop.main)
+            .sink { [weak self] notification in
+                guard let self,
+                      let item = notification.userInfo?["item"] as? ClipboardItem else { return }
+                self.dataVersionAtLastLoad = self.store.dataVersion
+                // 通知携带 insert 返回的最新总条数（满库淘汰后 count 不变）；
+                // 缺省兜底 +1
+                if let count = notification.userInfo?["count"] as? Int {
+                    self.totalCount = count
+                } else {
+                    self.totalCount += 1
+                }
+                guard !self.isFiltering, self.currentPage == 0 else { return }
+                self.items.insert(item, at: 0)
+                if self.items.count > self.pageSize {
+                    self.items.removeLast()
+                }
+                // 选中位置整体后移一位，保持指向同一条目
+                if let idx = self.selectedIndex {
+                    self.selectedIndex = min(idx + 1, self.items.count - 1)
+                }
             }
             .store(in: &cancellables)
     }
@@ -293,10 +377,16 @@ final class HistoryViewModel: ObservableObject {
             pb.setString(text, forType: .string)
             // "保留富文本格式"开启且记录含 RTF 时，追加 RTF 表示：
             // 同一 pasteboard item 携带 纯文本+RTF 两种表示，
-            // 目标 App 支持富文本则还原格式，只收纯文本则自动降级
-            if UserDefaults.standard.bool(forKey: "preserveRichText"),
-               let rtf = item.rtfData {
-                pb.setData(rtf, forType: .rtf)
+            // 目标 App 支持富文本则还原格式，只收纯文本则自动降级。
+            // 列表查询裁掉了 rtf_data 列，这里按需补查（低频路径，pool 读约亚毫秒级）
+            if UserDefaults.standard.bool(forKey: "preserveRichText") {
+                var rtf = item.rtfData
+                if rtf == nil {
+                    rtf = try? store.loadFullItem(id: item.id)?.rtfData
+                }
+                if let rtf {
+                    pb.setData(rtf, forType: .rtf)
+                }
             }
         case .image:
             // 优先用 ThumbnailCache 里已解码的全尺寸图（列表行加载时已缓存），
@@ -370,6 +460,7 @@ final class HistoryViewModel: ObservableObject {
                 await MainActor.run {
                     self.lastDeletedItem = deletedItem
                     self.items.removeAll { $0.id == item.id }
+                    self.totalCount = max(0, self.totalCount - 1)
                     if self.previewItem?.id == item.id { self.previewItem = nil }
                     self.selectedIndex = self.items.isEmpty
                         ? nil
@@ -406,6 +497,7 @@ final class HistoryViewModel: ObservableObject {
                 await MainActor.run {
                     self.lastDeletedItem = nil
                     self.showUndoToast = false
+                    self.totalCount += 1
                     self.reload()
                 }
             } catch {

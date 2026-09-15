@@ -44,6 +44,9 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate {
     /// 截图取景模式（QUORK_DEMO_PANEL）：面板不因失焦自动隐藏，方便抓图
     var isDemoMode = false
 
+    /// 失焦自动隐藏的延迟任务（可取消，焦点争夺场景防堆积）
+    var autoHideWorkItem: DispatchWorkItem?
+
     // MARK: - 生命周期
 
     /// 数据库降级原因（nil = 正常）。供设置页/横幅展示
@@ -78,6 +81,9 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate {
 
         // 启动时按设置清理过期记录
         store.performStartupCleanup()
+        // 运行期维护（每 6h / 每 1000 次插入）：菜单栏应用常年不重启，
+        // 清理回收只在启动跑一次会让库随时间缓慢膨胀
+        store.startPeriodicMaintenance()
 
         setupStatusBar()
         setupPanel()
@@ -123,6 +129,12 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate {
         }
 
         historyVM.loadAll()
+
+        // 常驻诊断：内存 footprint 周期上报 + 主线程看门狗，
+        // 给"用久了变卡"留现场线索（截图模式不启动，保持日志干净）
+        if !isDemoMode {
+            RuntimeDiagnostics.start()
+        }
 
         AppLog.app.info("Quork 启动完成")
 
@@ -340,6 +352,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate {
 
     /// 权限拿到后自动启动 FinderCut
     private var finderCutRetryTimer: Timer?
+    private var finderCutRetryCount = 0
 
     private func startFinderCutWhenPermitted() {
         if finderCut.isRunning { return }
@@ -354,18 +367,25 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate {
         let options: NSDictionary = [kAXTrustedCheckOptionPrompt.takeUnretainedValue() as String: true]
         _ = AXIsProcessTrustedWithOptions(options)
 
-        // 轮询，每 3 秒检查一次，拿到权限就启动。
-        // Timer 在主 runloop 触发，闭包里 assumeIsolated 让编译器知道此处安全访问 MainActor 成员。
-        if finderCutRetryTimer == nil {
-            finderCutRetryTimer = Timer.scheduledTimer(withTimeInterval: 3.0, repeats: true) { [weak self] _ in
-                MainActor.assumeIsolated {
-                    guard let self else { return }
-                    if AXIsProcessTrusted() {
-                        self.finderCut.start()
-                        self.finderCutRetryTimer?.invalidate()
-                        self.finderCutRetryTimer = nil
-                        AppLog.app.info("FinderCut 已在权限授予后自动启动")
-                    }
+        // 未授权期间退避轮询（3s → 6s → 12s → …60s 封顶），授权成功即停。
+        // 旧实现固定 3 秒轮询且永远不停，与应用生命周期等长
+        finderCutRetryCount = 0
+        scheduleFinderCutRetry(interval: 3.0)
+    }
+
+    private func scheduleFinderCutRetry(interval: TimeInterval) {
+        finderCutRetryTimer?.invalidate()
+        finderCutRetryTimer = Timer.scheduledTimer(withTimeInterval: interval, repeats: false) { [weak self] _ in
+            MainActor.assumeIsolated {
+                guard let self else { return }
+                if AXIsProcessTrusted() {
+                    self.finderCut.start()
+                    self.finderCutRetryTimer = nil
+                    AppLog.app.info("FinderCut 已在权限授予后自动启动")
+                } else {
+                    self.finderCutRetryCount += 1
+                    let next = min(3.0 * pow(2.0, Double(self.finderCutRetryCount)), 60.0)
+                    self.scheduleFinderCutRetry(interval: next)
                 }
             }
         }

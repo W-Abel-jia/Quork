@@ -172,10 +172,16 @@ final class ClipboardMonitor: ObservableObject {
         stateLock.unlock()
 
         do {
-            try store.insert(item)
+            let count = try store.insert(item)
             AppLog.clipboard.info("已记录: type=\(item.type.rawValue) 长度=\(item.content.count)字 预览=\(item.preview.prefix(40))")
             // SoundFeedback 内部会切回主线程播放
             SoundFeedback.playSuccess()
+            // 通知 HistoryViewModel 头部插入一行（携带最新总条数，满库淘汰后 count 不变）
+            NotificationCenter.default.post(
+                name: .clipboardItemInserted,
+                object: nil,
+                userInfo: ["item": item, "count": count]
+            )
         } catch {
             AppLog.clipboard.error("写入失败: \(error.localizedDescription)")
         }
@@ -305,4 +311,9 @@ final class ClipboardMonitor: ObservableObject {
     private func frontmostAppBundleID() -> String? {
         NSWorkspace.shared.frontmostApplication?.bundleIdentifier
     }
+}
+
+extension Notification.Name {
+    /// 剪贴板监控写入新记录（userInfo: item / count）
+    static let clipboardItemInserted = Notification.Name("com.quork.clipboardItemInserted")
 }

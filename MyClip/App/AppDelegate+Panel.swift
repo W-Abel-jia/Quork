@@ -54,6 +54,8 @@ extension AppDelegate {
     }
 
     func showPanel(tab: PanelTab = .history) {
+        autoHideWorkItem?.cancel()
+        autoHideWorkItem = nil
         // 如果设置窗口还开着，先关掉，避免它抢焦点导致面板立即隐藏
         if let sw = settingsWindow, sw.isVisible {
             sw.orderOut(nil)
@@ -63,6 +65,9 @@ extension AppDelegate {
         panelShownAt = Date()
         panel.makeKeyAndOrderFront(nil)
         NSApp.activate(ignoringOtherApps: true)
+        // 面板复用，field editor 的 firstResponder 会跨显隐保留；弹出时清掉，
+        // 否则搜索框长期持有焦点，← → 会被光标移动守卫放行（见 +Keyboard）
+        panel.makeFirstResponder(nil)
         // 安全输入模式（密码框/API Key 输入框）下系统不把键盘焦点交给我们，
         // makeKeyAndOrderFront 可能不生效——兜底强制显示，至少让用户能用鼠标选
         if !panel.isVisible {
@@ -73,19 +78,28 @@ extension AppDelegate {
         if secureInput {
             AppLog.app.info("呼出面板时处于安全输入模式：合成 ⌘V 会被系统丢弃，已提示手动粘贴")
         }
-        // 每次呼出都是全新会话：切到目标 Tab，清空上次残留的搜索/收藏筛选和预览
+        // 每次呼出都是全新会话：切到目标 Tab，清空上次残留的搜索/收藏筛选和预览。
+        // 重置走"静默"通道（抑制 sink 级联），数据没变则整体跳过 reload——
+        // 旧实现一次呼出最多触发 3 次全量查询 + 3 次列表重建
         historyVM.activeTab = tab
         historyVM.closePreview()
-        historyVM.searchText = ""
-        historyVM.showFavoritesOnly = false
-        historyVM.loadAll()
+        historyVM.performSilentReset {
+            if !historyVM.searchText.isEmpty { historyVM.searchText = "" }
+            if historyVM.showFavoritesOnly { historyVM.showFavoritesOnly = false }
+        }
+        historyVM.loadIfDataChanged()
         if tab == .snippets {
-            snippetVM.searchText = ""
-            snippetVM.loadAll()
+            snippetVM.performSilentReset {
+                if !snippetVM.searchText.isEmpty { snippetVM.searchText = "" }
+            }
+            snippetVM.loadIfDataChanged()
         }
     }
 
     func hidePanel() {
+        autoHideWorkItem?.cancel()
+        autoHideWorkItem = nil
+        panel.makeFirstResponder(nil)
         panel.orderOut(nil)
         historyVM.isSecureInputActive = false
         // 强制让 Quork 不再 active，把焦点交还给呼出前的 App
@@ -112,7 +126,8 @@ extension AppDelegate {
 
     /// 窗口失焦自动隐藏（剪贴板工具典型行为）
     func windowDidResignKey(_ notification: Notification) {
-        DispatchQueue.main.asyncAfter(deadline: .now() + 0.15) { [weak self] in
+        autoHideWorkItem?.cancel()
+        let item = DispatchWorkItem { [weak self] in
             guard let self, let window = notification.object as? NSWindow else { return }
             guard window === self.panel else { return }
             guard !window.isKeyWindow, window.isVisible else { return }
@@ -134,6 +149,8 @@ extension AppDelegate {
             }
             self.hidePanel()
         }
+        autoHideWorkItem = item
+        DispatchQueue.main.asyncAfter(deadline: .now() + 0.15, execute: item)
     }
 
     // MARK: - 定位

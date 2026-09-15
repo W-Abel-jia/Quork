@@ -56,16 +56,17 @@ struct MainWindow: View {
                     .animation(.easeInOut(duration: 0.25), value: viewModel.showUndoToast)
             }
         }
-        // 预览面板：全面板覆盖层，不新开窗口、不抢 key window
+        // 预览面板：全面板覆盖层，不新开窗口、不抢 key window。
+        // 动画只绑定"开/关"（nil 性），↑↓ 联动切换条目时不跑 150ms 淡入淡出
         .overlay {
             if let item = viewModel.previewItem {
                 ItemPreviewView(item: item) {
                     viewModel.closePreview()
                 }
                 .transition(.opacity)
-                .animation(.easeInOut(duration: 0.15), value: viewModel.previewItem)
             }
         }
+        .animation(.easeInOut(duration: 0.15), value: viewModel.previewItem != nil)
     }
 
     // MARK: - 子视图

@@ -40,11 +40,16 @@ final class PermissionsManager: ObservableObject {
         }
     }
 
-    /// 开始轮询监听权限变化（用户去系统设置授权后自动感知）
+    /// 开始轮询监听权限变化（用户去系统设置授权后自动感知）。
+    /// 已授权后立即自停——轮询只为等授权，不是常驻心跳。
     func startMonitoring() {
         checkTimer?.invalidate()
         checkTimer = Timer.scheduledTimer(withTimeInterval: 5.0, repeats: true) { [weak self] _ in
-            self?.refresh()
+            guard let self else { return }
+            self.refresh()
+            if self.hasAccessibilityPermission {
+                self.stopMonitoring()
+            }
         }
     }
 

@@ -151,7 +151,8 @@ struct HistoryListRow: View {
         }
     }
 
-    /// tooltip
+    /// tooltip（直接用 preview 字段——它在入库时已截断到 200 字。
+    /// 旧实现每次行渲染都对 content 做一次 500 字截断拷贝，翻页/选中都要为每行付一次）
     private var tooltipText: String {
         switch item.type {
         case .image:
@@ -159,9 +160,7 @@ struct HistoryListRow: View {
         case .file:
             return "文件 · \(item.preview)"
         default:
-            return item.content.count > 500
-                ? String(item.content.prefix(500)) + "…"
-                : item.content
+            return item.preview.isEmpty ? "(空)" : item.preview
         }
     }
 

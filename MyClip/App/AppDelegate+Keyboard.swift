@@ -37,9 +37,13 @@ extension AppDelegate {
                 inSnippetsTab ? self.snippetVM.selectPrev() : self.historyVM.selectPrev()
                 return nil
             case 123, 124: // ← → 翻页（仅历史 Tab 有分页）
-                // 搜索框编辑中（firstResponder 是 field editor 的 NSTextView）时放行，
-                // 让 ← → 正常移动文本光标
-                if self.panel.firstResponder is NSTextView { return event }
+                // 放行条件：搜索框持有焦点**且里面有文字**（此时 ← → 是移动文本光标）。
+                // 不能只看 firstResponder 类型——面板复用 + 新版 SwiftUI 会在面板成为
+                // key window 时自动聚焦搜索框，field editor 长期是 firstResponder，
+                // 旧守卫恒为真导致翻页失效（↑↓ 无此守卫所以一直正常）
+                let caretEditing = self.panel.firstResponder is NSTextView
+                    && !self.historyVM.searchText.isEmpty
+                if caretEditing { return event }
                 if inSnippetsTab { return event }
                 if event.keyCode == 123 {
                     self.historyVM.prevPage()
