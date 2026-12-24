@@ -26,6 +26,7 @@ final class SnippetViewModel: ObservableObject {
     init(store: ClipboardStore) {
         self.store = store
         $searchText
+            .dropFirst()
             .removeDuplicates()
             .debounce(for: .seconds(AppConstants.searchDebounce), scheduler: RunLoop.main)
             .sink { [weak self] _ in

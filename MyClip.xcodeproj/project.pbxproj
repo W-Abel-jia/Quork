@@ -9,6 +9,7 @@
 /* Begin PBXBuildFile section */
 		004AEE871FDFA0101268807F /* MainWindow.swift in Sources */ = {isa = PBXBuildFile; fileRef = E1DA6A88447750A3776213BB /* MainWindow.swift */; };
 		025AFFBD917ACE78F234BE89 /* Sparkle in Frameworks */ = {isa = PBXBuildFile; productRef = 8B5C77EB03108A91D7C3FBC3 /* Sparkle */; };
+		0C17F0D27120758E3A4B26E2 /* ClipboardItemQuery.swift in Sources */ = {isa = PBXBuildFile; fileRef = F9CC02AD0856F0716F7D946F /* ClipboardItemQuery.swift */; };
 		220A44E2745C5EECCB722CB9 /* Assets.xcassets in Resources */ = {isa = PBXBuildFile; fileRef = B56C2A2CE9233063528E347F /* Assets.xcassets */; };
 		2F64A6F839030B7075C0154E /* ThumbnailCache.swift in Sources */ = {isa = PBXBuildFile; fileRef = B61CFD4A0BE23F161D6ADCB4 /* ThumbnailCache.swift */; };
 		38F6F0A49EDB88461B12612B /* HistoryListRow.swift in Sources */ = {isa = PBXBuildFile; fileRef = 35940D734A68CEE2C30494A5 /* HistoryListRow.swift */; };
@@ -17,21 +18,26 @@
 		4795A0393FDFE2081CBD62BE /* MyClipApp.swift in Sources */ = {isa = PBXBuildFile; fileRef = 64AB631DA26E7316F978FC4E /* MyClipApp.swift */; };
 		4A4962801B345393A68B61C7 /* HistoryViewModel.swift in Sources */ = {isa = PBXBuildFile; fileRef = 34745582203D925F940DE500 /* HistoryViewModel.swift */; };
 		4D2DD73A49FDDF06B24AF3AB /* RuntimeDiagnostics.swift in Sources */ = {isa = PBXBuildFile; fileRef = 8F0ECC8079E04BF5EB104A22 /* RuntimeDiagnostics.swift */; };
+		5208733210D9630A855B1E3D /* ClipboardStore+Maintenance.swift in Sources */ = {isa = PBXBuildFile; fileRef = F59ABD4E34B161505DB0184D /* ClipboardStore+Maintenance.swift */; };
 		70E2D23C2468FF76C5EC0C45 /* AppDelegate+Panel.swift in Sources */ = {isa = PBXBuildFile; fileRef = 1178A8F641359245D1376CD5 /* AppDelegate+Panel.swift */; };
 		721814967C762DAB7FABCE8A /* AppDelegate+Keyboard.swift in Sources */ = {isa = PBXBuildFile; fileRef = EA29B24B0F471F3C3D916A4E /* AppDelegate+Keyboard.swift */; };
 		7B3A310D4AC8001CB8699D00 /* ItemPreviewView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 655A411EED8201087A186065 /* ItemPreviewView.swift */; };
+		82EB3C1FD66BD4ED49C2EF94 /* PasteboardWriter.swift in Sources */ = {isa = PBXBuildFile; fileRef = F947E270F9112A2B3441F151 /* PasteboardWriter.swift */; };
 		87789B1592D75F2102FB8C8C /* SearchBar.swift in Sources */ = {isa = PBXBuildFile; fileRef = 099D26B9372235D5FD0305A1 /* SearchBar.swift */; };
 		8ACDA7DD9A04C53800FE67C2 /* AppDelegate.swift in Sources */ = {isa = PBXBuildFile; fileRef = 51F326FC14358BDEB369A827 /* AppDelegate.swift */; };
 		9583FBF3FFF958B9E5DEC729 /* ClipboardItem.swift in Sources */ = {isa = PBXBuildFile; fileRef = 154161549C7EE9453B088D84 /* ClipboardItem.swift */; };
 		9DD59BC67F9FB9F3EE89B348 /* FinderCutManager.swift in Sources */ = {isa = PBXBuildFile; fileRef = DA698C0C1F0A727894A1DA4D /* FinderCutManager.swift */; };
 		9F30C5F3933FFD0B4838CCD7 /* Constants.swift in Sources */ = {isa = PBXBuildFile; fileRef = EAF28FE2B4786B13906A2E5B /* Constants.swift */; };
+		A3D55CA3077DE30954471C59 /* PasteboardWriterTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 57EADC791DFD545FF3FB7A95 /* PasteboardWriterTests.swift */; };
 		A8830252B663172911BA2A6B /* ClipboardItemType.swift in Sources */ = {isa = PBXBuildFile; fileRef = F8BA6E1EC62A811AE16859FA /* ClipboardItemType.swift */; };
+		ACF1705715A15FC84268C193 /* ClipboardChangeTracker.swift in Sources */ = {isa = PBXBuildFile; fileRef = 5E4B464DA13A73DB9E7EF6E2 /* ClipboardChangeTracker.swift */; };
 		B10E364C1EF616058DD3DB58 /* HotkeyManager.swift in Sources */ = {isa = PBXBuildFile; fileRef = BE7146785282D6CC44F7D74E /* HotkeyManager.swift */; };
 		B430B91F757E4C2EC97748BC /* Logger.swift in Sources */ = {isa = PBXBuildFile; fileRef = 262E50D085BABB354BF05520 /* Logger.swift */; };
 		BA1994ADF9BF343ED69488B3 /* ClipboardItemTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 5EFA7E4ED6ED58EA419ABDB2 /* ClipboardItemTests.swift */; };
 		BF8D269D8CE27AA9E81ECD7A /* GRDB in Frameworks */ = {isa = PBXBuildFile; productRef = 3A091D0460F43BFF1EA334D4 /* GRDB */; };
 		C41A3D5527FC40DDDA4FBCB0 /* ClipboardMonitor.swift in Sources */ = {isa = PBXBuildFile; fileRef = 1AFDD346FE0D693CDCC57E43 /* ClipboardMonitor.swift */; };
 		D25ED330D213697B4B9B6421 /* ClipboardStoreTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 6D7679133771FF6F60FABD37 /* ClipboardStoreTests.swift */; };
+		D7F74C8EE25E4150640D5D18 /* ClipboardChangeTrackerTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = CF444F8E75B0F4DD3D25F40D /* ClipboardChangeTrackerTests.swift */; };
 		DD4C230D71AEC6F2006AF27C /* SnippetPanel.swift in Sources */ = {isa = PBXBuildFile; fileRef = 090F09E23E0262E72CDFB97E /* SnippetPanel.swift */; };
 		DF78D862AF4D0FAAD538448E /* QuorkUITests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 25633D6DAB61C252EAA18B42 /* QuorkUITests.swift */; };
 		E04B2A80A46C935F19307390 /* PermissionsManager.swift in Sources */ = {isa = PBXBuildFile; fileRef = 2831DC54A022B2A22C5F44CF /* PermissionsManager.swift */; };
@@ -74,6 +80,8 @@
 		40D40C82462269B823DCB25B /* QuorkUITests.xctest */ = {isa = PBXFileReference; explicitFileType = wrapper.cfbundle; includeInIndex = 0; path = QuorkUITests.xctest; sourceTree = BUILT_PRODUCTS_DIR; };
 		4DFCCAD8D6DDFE39873803E0 /* ClipboardStore.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ClipboardStore.swift; sourceTree = "<group>"; };
 		51F326FC14358BDEB369A827 /* AppDelegate.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AppDelegate.swift; sourceTree = "<group>"; };
+		57EADC791DFD545FF3FB7A95 /* PasteboardWriterTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = PasteboardWriterTests.swift; sourceTree = "<group>"; };
+		5E4B464DA13A73DB9E7EF6E2 /* ClipboardChangeTracker.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ClipboardChangeTracker.swift; sourceTree = "<group>"; };
 		5EFA7E4ED6ED58EA419ABDB2 /* ClipboardItemTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ClipboardItemTests.swift; sourceTree = "<group>"; };
 		63AE9BD2232C433F6FEB781C /* MyClip.entitlements */ = {isa = PBXFileReference; lastKnownFileType = text.plist.entitlements; path = MyClip.entitlements; sourceTree = "<group>"; };
 		64AB631DA26E7316F978FC4E /* MyClipApp.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = MyClipApp.swift; sourceTree = "<group>"; };
@@ -88,11 +96,15 @@
 		B61CFD4A0BE23F161D6ADCB4 /* ThumbnailCache.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ThumbnailCache.swift; sourceTree = "<group>"; };
 		BB858C73515666F0E01CD40D /* QuorkTests.xctest */ = {isa = PBXFileReference; explicitFileType = wrapper.cfbundle; includeInIndex = 0; path = QuorkTests.xctest; sourceTree = BUILT_PRODUCTS_DIR; };
 		BE7146785282D6CC44F7D74E /* HotkeyManager.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = HotkeyManager.swift; sourceTree = "<group>"; };
+		CF444F8E75B0F4DD3D25F40D /* ClipboardChangeTrackerTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ClipboardChangeTrackerTests.swift; sourceTree = "<group>"; };
 		DA698C0C1F0A727894A1DA4D /* FinderCutManager.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = FinderCutManager.swift; sourceTree = "<group>"; };
 		E1DA6A88447750A3776213BB /* MainWindow.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = MainWindow.swift; sourceTree = "<group>"; };
 		EA29B24B0F471F3C3D916A4E /* AppDelegate+Keyboard.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "AppDelegate+Keyboard.swift"; sourceTree = "<group>"; };
 		EAF28FE2B4786B13906A2E5B /* Constants.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Constants.swift; sourceTree = "<group>"; };
+		F59ABD4E34B161505DB0184D /* ClipboardStore+Maintenance.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "ClipboardStore+Maintenance.swift"; sourceTree = "<group>"; };
 		F8BA6E1EC62A811AE16859FA /* ClipboardItemType.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ClipboardItemType.swift; sourceTree = "<group>"; };
+		F947E270F9112A2B3441F151 /* PasteboardWriter.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = PasteboardWriter.swift; sourceTree = "<group>"; };
+		F9CC02AD0856F0716F7D946F /* ClipboardItemQuery.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ClipboardItemQuery.swift; sourceTree = "<group>"; };
 /* End PBXFileReference section */
 
 /* Begin PBXFrameworksBuildPhase section */
@@ -122,10 +134,13 @@
 		0C92DCB31A6F490C86AABF40 /* Services */ = {
 			isa = PBXGroup;
 			children = (
+				5E4B464DA13A73DB9E7EF6E2 /* ClipboardChangeTracker.swift */,
 				1AFDD346FE0D693CDCC57E43 /* ClipboardMonitor.swift */,
 				4DFCCAD8D6DDFE39873803E0 /* ClipboardStore.swift */,
+				F59ABD4E34B161505DB0184D /* ClipboardStore+Maintenance.swift */,
 				DA698C0C1F0A727894A1DA4D /* FinderCutManager.swift */,
 				BE7146785282D6CC44F7D74E /* HotkeyManager.swift */,
+				F947E270F9112A2B3441F151 /* PasteboardWriter.swift */,
 				2831DC54A022B2A22C5F44CF /* PermissionsManager.swift */,
 			);
 			path = Services;
@@ -134,8 +149,10 @@
 		1D1DF9F064A381B339696AC9 /* MyClipTests */ = {
 			isa = PBXGroup;
 			children = (
+				CF444F8E75B0F4DD3D25F40D /* ClipboardChangeTrackerTests.swift */,
 				5EFA7E4ED6ED58EA419ABDB2 /* ClipboardItemTests.swift */,
 				6D7679133771FF6F60FABD37 /* ClipboardStoreTests.swift */,
+				57EADC791DFD545FF3FB7A95 /* PasteboardWriterTests.swift */,
 			);
 			path = MyClipTests;
 			sourceTree = "<group>";
@@ -226,6 +243,7 @@
 			isa = PBXGroup;
 			children = (
 				154161549C7EE9453B088D84 /* ClipboardItem.swift */,
+				F9CC02AD0856F0716F7D946F /* ClipboardItemQuery.swift */,
 				F8BA6E1EC62A811AE16859FA /* ClipboardItemType.swift */,
 				B5DFE3EEEE48B5FC26F85956 /* ClipSnippet.swift */,
 			);
@@ -380,8 +398,10 @@
 			isa = PBXSourcesBuildPhase;
 			buildActionMask = 2147483647;
 			files = (
+				D7F74C8EE25E4150640D5D18 /* ClipboardChangeTrackerTests.swift in Sources */,
 				BA1994ADF9BF343ED69488B3 /* ClipboardItemTests.swift in Sources */,
 				D25ED330D213697B4B9B6421 /* ClipboardStoreTests.swift in Sources */,
+				A3D55CA3077DE30954471C59 /* PasteboardWriterTests.swift in Sources */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};
@@ -393,9 +413,12 @@
 				70E2D23C2468FF76C5EC0C45 /* AppDelegate+Panel.swift in Sources */,
 				8ACDA7DD9A04C53800FE67C2 /* AppDelegate.swift in Sources */,
 				EFFC9AAA03D55CCEE40D79BD /* ClipSnippet.swift in Sources */,
+				ACF1705715A15FC84268C193 /* ClipboardChangeTracker.swift in Sources */,
 				9583FBF3FFF958B9E5DEC729 /* ClipboardItem.swift in Sources */,
+				0C17F0D27120758E3A4B26E2 /* ClipboardItemQuery.swift in Sources */,
 				A8830252B663172911BA2A6B /* ClipboardItemType.swift in Sources */,
 				C41A3D5527FC40DDDA4FBCB0 /* ClipboardMonitor.swift in Sources */,
+				5208733210D9630A855B1E3D /* ClipboardStore+Maintenance.swift in Sources */,
 				F4384A25BE84F05409D79AA1 /* ClipboardStore.swift in Sources */,
 				9F30C5F3933FFD0B4838CCD7 /* Constants.swift in Sources */,
 				9DD59BC67F9FB9F3EE89B348 /* FinderCutManager.swift in Sources */,
@@ -406,6 +429,7 @@
 				B430B91F757E4C2EC97748BC /* Logger.swift in Sources */,
 				004AEE871FDFA0101268807F /* MainWindow.swift in Sources */,
 				4795A0393FDFE2081CBD62BE /* MyClipApp.swift in Sources */,
+				82EB3C1FD66BD4ED49C2EF94 /* PasteboardWriter.swift in Sources */,
 				E04B2A80A46C935F19307390 /* PermissionsManager.swift in Sources */,
 				4D2DD73A49FDDF06B24AF3AB /* RuntimeDiagnostics.swift in Sources */,
 				87789B1592D75F2102FB8C8C /* SearchBar.swift in Sources */,
@@ -488,7 +512,7 @@
 				CODE_SIGN_IDENTITY = "-";
 				CODE_SIGN_STYLE = Automatic;
 				COPY_PHASE_STRIP = NO;
-				CURRENT_PROJECT_VERSION = 1;
+				CURRENT_PROJECT_VERSION = 2;
 				DEBUG_INFORMATION_FORMAT = dwarf;
 				DEVELOPMENT_TEAM = "";
 				ENABLE_HARDENED_RUNTIME = YES;
@@ -509,7 +533,7 @@
 				GCC_WARN_UNUSED_FUNCTION = YES;
 				GCC_WARN_UNUSED_VARIABLE = YES;
 				MACOSX_DEPLOYMENT_TARGET = 13.0;
-				MARKETING_VERSION = 0.1.0;
+				MARKETING_VERSION = 0.1.1;
 				MTL_ENABLE_DEBUG_INFO = INCLUDE_SOURCE;
 				MTL_FAST_MATH = YES;
 				ONLY_ACTIVE_ARCH = YES;
@@ -610,7 +634,7 @@
 				CODE_SIGN_IDENTITY = "-";
 				CODE_SIGN_STYLE = Automatic;
 				COPY_PHASE_STRIP = NO;
-				CURRENT_PROJECT_VERSION = 1;
+				CURRENT_PROJECT_VERSION = 2;
 				DEBUG_INFORMATION_FORMAT = "dwarf-with-dsym";
 				DEVELOPMENT_TEAM = "";
 				ENABLE_HARDENED_RUNTIME = YES;
@@ -625,7 +649,7 @@
 				GCC_WARN_UNUSED_FUNCTION = YES;
 				GCC_WARN_UNUSED_VARIABLE = YES;
 				MACOSX_DEPLOYMENT_TARGET = 13.0;
-				MARKETING_VERSION = 0.1.0;
+				MARKETING_VERSION = 0.1.1;
 				MTL_ENABLE_DEBUG_INFO = NO;
 				MTL_FAST_MATH = YES;
 				PRODUCT_NAME = "$(TARGET_NAME)";

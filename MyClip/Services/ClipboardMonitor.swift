@@ -23,22 +23,17 @@ final class ClipboardMonitor: ObservableObject {
     /// 串行处理队列：所有 pasteboard 读取/图片处理/DB 写入都在这里执行
     private let workQueue = DispatchQueue(label: "com.quork.clipboard-monitor", qos: .utility)
 
-    /// 保护 lastChangeCount / generation / lastHash 的锁。
+    /// 保护 changeCount / generation / 去重状态。
     /// 派发与 absorbChangeCount 在主线程，处理管道在 workQueue，需要同步。
     private let stateLock = NSLock()
-    private var lastChangeCount: Int
-    private var generation = 0
-
-    /// 内容去重
-    private var lastHash: String = ""
-    private var lastHashTime: Date = .distantPast
+    private var changeTracker: ClipboardChangeTracker
 
     /// provider 暂不可用时的退避重试间隔（秒），最多 3 次
     private let retryDelays: [TimeInterval] = [0.05, 0.15, 0.3]
 
     init(store: ClipboardStore) {
         self.store = store
-        self.lastChangeCount = NSPasteboard.general.changeCount
+        self.changeTracker = ClipboardChangeTracker(changeCount: NSPasteboard.general.changeCount)
     }
 
     // MARK: - 启动 / 停止
@@ -47,7 +42,7 @@ final class ClipboardMonitor: ObservableObject {
         guard !isMonitoring else { return }
         isMonitoring = true
         stateLock.lock()
-        generation += 1
+        changeTracker.advanceGeneration()
         stateLock.unlock()
 
         distributedObserver = DistributedNotificationCenter.default().addObserver(
@@ -71,7 +66,7 @@ final class ClipboardMonitor: ObservableObject {
         pollTimer?.invalidate()
         pollTimer = nil
         stateLock.lock()
-        generation += 1   // 使已排队/重试中的任务失效
+        changeTracker.advanceGeneration()   // 使已排队/重试中的任务失效
         stateLock.unlock()
         isMonitoring = false
         AppLog.clipboard.info("剪贴板监控已停止")
@@ -115,7 +110,7 @@ final class ClipboardMonitor: ObservableObject {
     /// 把自身写入抢记为历史。
     func absorbChangeCount() {
         stateLock.lock()
-        lastChangeCount = NSPasteboard.general.changeCount
+        changeTracker.absorb(changeCount: NSPasteboard.general.changeCount)
         stateLock.unlock()
     }
 
@@ -123,7 +118,7 @@ final class ClipboardMonitor: ObservableObject {
 
     private func enqueueCheck() {
         stateLock.lock()
-        let gen = generation
+        let gen = changeTracker.generation
         stateLock.unlock()
         workQueue.async { [weak self] in
             self?.processPasteboard(retryAttempt: 0, generation: gen)
@@ -137,7 +132,7 @@ final class ClipboardMonitor: ObservableObject {
         let count = pb.changeCount
 
         stateLock.lock()
-        let stale = (gen != generation) || (count == lastChangeCount)
+        let stale = changeTracker.isStale(changeCount: count, generation: gen)
         stateLock.unlock()
         guard !stale else { return }
 
@@ -146,6 +141,9 @@ final class ClipboardMonitor: ObservableObject {
             // 明确忽略（机密内容/敏感 App/不支持类型）也会走到这里，多查几次
             // types 代价很低，且都在后台，不影响任何 UI。
             guard retryAttempt < retryDelays.count else {
+                stateLock.lock()
+                changeTracker.markHandled(changeCount: count, generation: gen)
+                stateLock.unlock()
                 AppLog.clipboard.debug("重试 \(retryAttempt) 次后仍无可用内容，放弃 changeCount=\(count)")
                 return
             }
@@ -159,17 +157,18 @@ final class ClipboardMonitor: ObservableObject {
         // 状态提交（去重判定 + lastChangeCount 对齐）在锁内原子完成，
         // 避免两个相同 changeCount 的排队任务重复入库。
         stateLock.lock()
-        let now = Date()
-        if item.contentHash == lastHash
-            && now.timeIntervalSince(lastHashTime) < AppConstants.dedupWindow {
-            stateLock.unlock()
+        let shouldInsert = changeTracker.shouldInsert(
+            hash: item.contentHash,
+            changeCount: count,
+            generation: gen,
+            now: Date(),
+            dedupWindow: AppConstants.dedupWindow
+        )
+        stateLock.unlock()
+        guard shouldInsert else {
             AppLog.clipboard.debug("去重跳过: \(item.contentHash)")
             return
         }
-        lastHash = item.contentHash
-        lastHashTime = now
-        lastChangeCount = count
-        stateLock.unlock()
 
         do {
             let count = try store.insert(item)

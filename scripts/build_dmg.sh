@@ -1,6 +1,6 @@
 #!/bin/bash
 # Quork 打包脚本：Release 构建 + ad-hoc 签名 + 生成 DMG
-set -e
+set -euo pipefail
 
 set -x
 echo "==> 1. Release 构建"
@@ -44,7 +44,8 @@ cp -R "$DIST_DIR/Quork.app" "$STAGING/"
 ln -s /Applications "$STAGING/Applications"
 
 echo "==> 6. 生成 DMG"
-DMG="$DIST_DIR/Quork-0.1.0.dmg"
+VERSION=$(awk -F'"' '/MARKETING_VERSION:/ { print $2; exit }' project.yml)
+DMG="$DIST_DIR/Quork-$VERSION.dmg"
 rm -f "$DMG"
 hdiutil create -volname "Quork" -srcfolder "$STAGING" \
   -ov -format UDZO "$DMG"

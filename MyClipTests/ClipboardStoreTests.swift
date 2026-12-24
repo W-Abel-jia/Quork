@@ -55,6 +55,20 @@ final class ClipboardStoreTests: XCTestCase {
         XCTAssertGreaterThan(store.dataVersion, v2)
     }
 
+    func testToggleFavoritePreservesLargeRichTextPayload() throws {
+        let store = try ClipboardStore()
+        let rtf = Data(repeating: 0x41, count: 1024 * 1024)
+        let item = ClipboardItem(text: "formatted", rtfData: rtf)
+        try store.insert(item)
+
+        try store.toggleFavorite(id: item.id)
+
+        let updated = try store.loadFullItem(id: item.id)
+        XCTAssertEqual(updated?.isFavorite, true)
+        XCTAssertEqual(updated?.content, item.content)
+        XCTAssertEqual(updated?.rtfData, rtf)
+    }
+
     /// insert 返回插入并淘汰后的总条数（满库淘汰时 count 不变）
     func testInsertReturnsPostEvictionCount() throws {
         let store = try ClipboardStore()
@@ -63,5 +77,34 @@ final class ClipboardStoreTests: XCTestCase {
 
         let second = try store.insert(ClipboardItem(text: "two"))
         XCTAssertEqual(second, 2)
+    }
+
+    func testFilteredPageReturnsFilteredCountAndRequestedWindow() throws {
+        let store = try ClipboardStore()
+        for index in 0..<20 {
+            let text = index < 12 ? "needle \(index)" : "other \(index)"
+            let item = ClipboardItem(
+                text: text,
+                timestamp: Date(timeIntervalSince1970: TimeInterval(index))
+            )
+            try store.insert(item)
+        }
+
+        let searchPage = try store.loadPage(
+            matching: ClipboardItemQuery(keyword: "needle"),
+            limit: 5,
+            offset: 10
+        )
+        XCTAssertEqual(searchPage.totalCount, 12)
+        XCTAssertEqual(searchPage.items.count, 2)
+        XCTAssertTrue(searchPage.items.allSatisfy { $0.preview.contains("needle") })
+
+        let typePage = try store.loadPage(
+            matching: ClipboardItemQuery(type: .text),
+            limit: 10,
+            offset: 0
+        )
+        XCTAssertEqual(typePage.totalCount, 20)
+        XCTAssertEqual(typePage.items.count, 10)
     }
 }

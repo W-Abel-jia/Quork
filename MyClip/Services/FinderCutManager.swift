@@ -41,6 +41,11 @@ final class FinderCutManager {
     private var restartScheduled = false
     private var timeoutCount = 0
 
+    private let selectionScriptLock = NSLock()
+    private let insertionScriptLock = NSLock()
+    private var selectionScript: NSAppleScript?
+    private var insertionScript: NSAppleScript?
+
     private var _isRunning = false
 
     /// 是否已安装 event tap（线程安全读取）
@@ -341,18 +346,21 @@ final class FinderCutManager {
 
     /// 读取 Finder 当前选中的文件 URL 列表
     private func readFinderSelection() -> [URL] {
-        let scriptSource = """
-        tell application "Finder"
-            set theItems to selection
-            set theList to {}
-            repeat with anItem in theItems
-                set theList to theList & (get POSIX path of (anItem as alias))
-            end repeat
-            return theList
-        end tell
-        """
-
-        guard let script = NSAppleScript(source: scriptSource) else { return [] }
+        selectionScriptLock.lock()
+        defer { selectionScriptLock.unlock() }
+        if selectionScript == nil {
+            selectionScript = NSAppleScript(source: """
+            tell application "Finder"
+                set theItems to selection
+                set theList to {}
+                repeat with anItem in theItems
+                    set theList to theList & (get POSIX path of (anItem as alias))
+                end repeat
+                return theList
+            end tell
+            """)
+        }
+        guard let script = selectionScript else { return [] }
 
         var errorInfo: NSDictionary?
         let result: NSAppleEventDescriptor? = script.executeAndReturnError(&errorInfo)
@@ -377,17 +385,20 @@ final class FinderCutManager {
 
     /// 读取 Finder 前置窗口的插入位置（粘贴目标目录）
     private func readFinderInsertionLocation() -> URL? {
-        let scriptSource = """
-        tell application "Finder"
-            try
-                return POSIX path of ((insertion location) as alias)
-            on error
-                return POSIX path of ((target of front window) as alias)
-            end try
-        end tell
-        """
-
-        guard let script = NSAppleScript(source: scriptSource) else { return nil }
+        insertionScriptLock.lock()
+        defer { insertionScriptLock.unlock() }
+        if insertionScript == nil {
+            insertionScript = NSAppleScript(source: """
+            tell application "Finder"
+                try
+                    return POSIX path of ((insertion location) as alias)
+                on error
+                    return POSIX path of ((target of front window) as alias)
+                end try
+            end tell
+            """)
+        }
+        guard let script = insertionScript else { return nil }
 
         var errorInfo: NSDictionary?
         let result: NSAppleEventDescriptor? = script.executeAndReturnError(&errorInfo)

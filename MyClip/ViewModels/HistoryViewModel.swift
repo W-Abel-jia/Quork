@@ -48,7 +48,7 @@ final class HistoryViewModel: ObservableObject {
     @Published var isSecureInputActive = false
 
     private let store: ClipboardStore
-    private weak var monitor: ClipboardMonitor?
+    private let pasteboardWriter: PasteboardWriter
     private var cancellables = Set<AnyCancellable>()
 
     /// 请求代际：reload/applyFilter 每次 +1，旧请求的异步结果落地前发现
@@ -58,6 +58,8 @@ final class HistoryViewModel: ObservableObject {
     /// 上次加载完成时的 store.dataVersion。showPanel 据此跳过"数据没变"的
     /// 整轮 reload；totalCount 也只在 version 变化时才重新 COUNT
     private var dataVersionAtLastLoad = -1
+    private var loadedQuery: ClipboardItemQuery?
+    private var loadedPage: Int?
 
     /// showPanel 程序化重置时的抑制计数：>0 时筛选 sink 不触发 applyFilter，
     /// 避免"重置搜索词/收藏筛选"引发级联 reload（一次呼出最多 3 次全量查询）
@@ -69,7 +71,7 @@ final class HistoryViewModel: ObservableObject {
 
     init(store: ClipboardStore, monitor: ClipboardMonitor? = nil) {
         self.store = store
-        self.monitor = monitor
+        self.pasteboardWriter = PasteboardWriter(store: store, monitor: monitor)
         self.isStoreDegraded = store.isDegraded
         setupSearchBinding()
         setupInsertObserver()
@@ -82,11 +84,11 @@ final class HistoryViewModel: ObservableObject {
         filterSuspendCount -= 1
     }
 
-    /// showPanel 调用：数据自上次加载以来没变且非筛选态 → 跳过整轮 reload
-    /// （呼出从"2 条 SQL + 全列表重建"变成零成本）
+    /// showPanel 调用：数据、查询条件和页码都没变时跳过整轮 reload。
     func loadIfDataChanged() {
+        let query = currentQuery
         let unchanged = store.dataVersion == dataVersionAtLastLoad
-        if unchanged && !isFiltering && !items.isEmpty {
+        if unchanged && loadedQuery == query && loadedPage == currentPage && !items.isEmpty {
             return
         }
         loadAll()
@@ -96,16 +98,22 @@ final class HistoryViewModel: ObservableObject {
 
     var totalPages: Int { max(1, (totalCount + pageSize - 1) / pageSize) }
 
-    /// 是否处于搜索/筛选/收藏模式（这些模式结果一次取回、不分页）
     private var isFiltering: Bool {
         !searchText.trimmingCharacters(in: .whitespaces).isEmpty
             || selectedType != nil
             || showFavoritesOnly
     }
 
-    // 筛选模式下禁止翻页：totalCount 是未筛选总数，翻页会跳出筛选上下文
-    var canPrev: Bool { !isFiltering && currentPage > 0 }
-    var canNext: Bool { !isFiltering && (currentPage + 1) * pageSize < totalCount }
+    private var currentQuery: ClipboardItemQuery {
+        ClipboardItemQuery(
+            keyword: searchText,
+            type: selectedType,
+            favoriteOnly: showFavoritesOnly
+        )
+    }
+
+    var canPrev: Bool { currentPage > 0 }
+    var canNext: Bool { (currentPage + 1) * pageSize < totalCount }
 
     func nextPage() { if canNext { currentPage += 1; reload() } }
     func prevPage() { if canPrev { currentPage -= 1; reload() } }
@@ -119,7 +127,6 @@ final class HistoryViewModel: ObservableObject {
                 selectedIndex = idx + 1
             } else if canNext {
                 // 已到最后一条且还有下一页：↓ 翻到下一页（reload 会把选中重置到第 0 条）。
-                // canNext 已内置"筛选模式禁止翻页"的守卫。
                 nextPage()
             }
         } else {
@@ -197,13 +204,16 @@ final class HistoryViewModel: ObservableObject {
     }
 
     func reload() {
+        performLoad(query: currentQuery)
+    }
+
+    private func performLoad(query: ClipboardItemQuery) {
         isLoading = true
+        let page = currentPage
         let offset = currentPage * pageSize
         let size = pageSize
         let store = self.store   // 在 MainActor 上取出引用，detached 闭包内不再访问隔离属性
         let versionNow = store.dataVersion
-        // totalCount 缓存：数据没变就不重复 COUNT(*)
-        let cachedCount = (versionNow == dataVersionAtLastLoad) ? totalCount : nil
         requestGeneration += 1
         let gen = requestGeneration
         // Task.detached：GRDB 查询放后台。普通 Task 会继承 @MainActor，
@@ -212,8 +222,7 @@ final class HistoryViewModel: ObservableObject {
             guard let self else { return }
             do {
                 let started = Date()
-                let items = try store.loadItems(limit: size, offset: offset)
-                let count = cachedCount ?? ((try? store.count()) ?? 0)
+                let result = try store.loadPage(matching: query, limit: size, offset: offset)
                 let elapsed = Date().timeIntervalSince(started)
                 if elapsed > 0.05 {
                     // 留一条诊断线索：翻页/呼出慢时先确认查询本身有多慢
@@ -221,11 +230,13 @@ final class HistoryViewModel: ObservableObject {
                 }
                 await MainActor.run {
                     guard self.requestGeneration == gen else { return }
-                    self.items = items
-                    self.totalCount = count
+                    self.items = result.items
+                    self.totalCount = result.totalCount
                     self.dataVersionAtLastLoad = versionNow
+                    self.loadedQuery = query
+                    self.loadedPage = page
                     self.isLoading = false
-                    self.selectedIndex = items.isEmpty ? nil : 0
+                    self.selectedIndex = result.items.isEmpty ? nil : 0
                     self.previewItem = nil
                 }
             } catch {
@@ -245,6 +256,7 @@ final class HistoryViewModel: ObservableObject {
         // 闭包里再读 self.selectedType / self.showFavoritesOnly 会拿到旧值（筛选慢一拍的 bug）。
         // 因此 sink 必须使用发布出来的新值显式传参。
         $searchText
+            .dropFirst()
             .removeDuplicates()
             .debounce(for: .seconds(AppConstants.searchDebounce), scheduler: RunLoop.main)
             .sink { [weak self] keyword in
@@ -256,6 +268,7 @@ final class HistoryViewModel: ObservableObject {
             .store(in: &cancellables)
 
         $selectedType
+            .dropFirst()
             .removeDuplicates()
             .sink { [weak self] type in
                 guard let self else { return }
@@ -266,6 +279,7 @@ final class HistoryViewModel: ObservableObject {
             .store(in: &cancellables)
 
         $showFavoritesOnly
+            .dropFirst()
             .removeDuplicates()
             .sink { [weak self] on in
                 guard let self else { return }
@@ -285,7 +299,11 @@ final class HistoryViewModel: ObservableObject {
             .sink { [weak self] notification in
                 guard let self,
                       let item = notification.userInfo?["item"] as? ClipboardItem else { return }
-                self.dataVersionAtLastLoad = self.store.dataVersion
+                let version = self.store.dataVersion
+                if self.isFiltering {
+                    self.reload()
+                    return
+                }
                 // 通知携带 insert 返回的最新总条数（满库淘汰后 count 不变）；
                 // 缺省兜底 +1
                 if let count = notification.userInfo?["count"] as? Int {
@@ -293,7 +311,13 @@ final class HistoryViewModel: ObservableObject {
                 } else {
                     self.totalCount += 1
                 }
-                guard !self.isFiltering, self.currentPage == 0 else { return }
+                guard self.currentPage == 0 else {
+                    self.dataVersionAtLastLoad = -1
+                    return
+                }
+                self.dataVersionAtLastLoad = version
+                self.loadedQuery = self.currentQuery
+                self.loadedPage = 0
                 self.items.insert(item, at: 0)
                 if self.items.count > self.pageSize {
                     self.items.removeLast()
@@ -307,114 +331,32 @@ final class HistoryViewModel: ObservableObject {
     }
 
     private func applyFilter(keyword: String, type: ClipboardItemType?, favoritesOnly: Bool) {
-        // 搜索/筛选/收藏模式不分页，重置为第 0 页取全部结果
         currentPage = 0
-        let size = pageSize
-        let store = self.store
-        requestGeneration += 1
-        let gen = requestGeneration
-        Task.detached(priority: .userInitiated) { [weak self] in
-            guard let self else { return }
-            do {
-                let result: [ClipboardItem]
-                let trimmed = keyword.trimmingCharacters(in: .whitespaces)
-
-                if favoritesOnly {
-                    // 收藏与类型筛选互斥（chip 交互上排他），只与搜索词叠加
-                    result = trimmed.isEmpty
-                        ? try store.loadFavorites()
-                        : try store.search(keyword: trimmed, favoriteOnly: true)
-                } else if trimmed.isEmpty && type == nil {
-                    result = try store.loadItems(limit: size, offset: 0)
-                } else if !trimmed.isEmpty {
-                    result = try store.search(keyword: trimmed, type: type)
-                } else if let type {
-                    result = try store.loadByType(type)
-                } else {
-                    result = try store.loadItems(limit: size, offset: 0)
-                }
-
-                let count = (try? store.count()) ?? 0
-                await MainActor.run {
-                    guard self.requestGeneration == gen else { return }
-                    self.items = result
-                    self.totalCount = count
-                    self.previewItem = nil
-                }
-            } catch {
-                AppLog.ui.error("筛选失败: \(error.localizedDescription)")
-            }
-        }
+        performLoad(query: ClipboardItemQuery(
+            keyword: keyword,
+            type: type,
+            favoriteOnly: favoritesOnly
+        ))
     }
 
     // MARK: - 操作
 
     /// 仅复制到剪贴板（右键菜单用）
     func copyToClipboard(_ item: ClipboardItem) {
-        writeToPasteboard(item)
-        AppLog.ui.info("已复制到剪贴板: \(item.type.rawValue)")
-        onItemCopied?()
+        pasteboardWriter.write(item) { [weak self] success in
+            guard let self, success else { return }
+            AppLog.ui.info("已复制到剪贴板: \(item.type.rawValue)")
+            self.onItemCopied?()
+        }
     }
 
     /// 复制并自动粘贴到目标 App（双击用）
     func copyAndPaste(_ item: ClipboardItem) {
-        writeToPasteboard(item)
-        AppLog.ui.info("已复制并准备粘贴: \(item.type.rawValue)")
-        onPasteRequested?()
-    }
-
-    private func writeToPasteboard(_ item: ClipboardItem) {
-        let pb = NSPasteboard.general
-
-        switch item.type {
-        case .text, .link, .code:
-            // "去除首尾空白"是用户可选的额外清理
-            var text = item.content
-            if UserDefaults.standard.bool(forKey: "trimWhitespaceOnCopy") {
-                text = text.trimmingCharacters(in: .whitespacesAndNewlines)
-            }
-            pb.clearContents()
-            pb.setString(text, forType: .string)
-            // "保留富文本格式"开启且记录含 RTF 时，追加 RTF 表示：
-            // 同一 pasteboard item 携带 纯文本+RTF 两种表示，
-            // 目标 App 支持富文本则还原格式，只收纯文本则自动降级。
-            // 列表查询裁掉了 rtf_data 列，这里按需补查（低频路径，pool 读约亚毫秒级）
-            if UserDefaults.standard.bool(forKey: "preserveRichText") {
-                var rtf = item.rtfData
-                if rtf == nil {
-                    rtf = try? store.loadFullItem(id: item.id)?.rtfData
-                }
-                if let rtf {
-                    pb.setData(rtf, forType: .rtf)
-                }
-            }
-        case .image:
-            // 优先用 ThumbnailCache 里已解码的全尺寸图（列表行加载时已缓存），
-            // 未命中才同步解码——避免复制大图片时主线程读盘解码卡 UI。
-            // 且必须在 payload 就绪后才 clearContents，否则图片缺失会白清空用户剪贴板。
-            guard let path = item.dataPath else { return }
-            let image = ThumbnailCache.shared.cachedImage(forPath: path)
-                ?? NSImage(contentsOfFile: path)
-            guard let image, let tiff = image.tiffRepresentation else {
-                AppLog.ui.warning("图片文件已缺失，取消复制（保留当前剪贴板）: \(item.preview)")
-                return
-            }
-            ThumbnailCache.shared.storeImage(image, forPath: path)
-            pb.clearContents()
-            pb.setData(tiff, forType: .tiff)
-        case .file:
-            let url = URL(fileURLWithPath: item.content)
-            guard FileManager.default.fileExists(atPath: url.path) else {
-                AppLog.ui.warning("文件已不存在，取消复制（保留当前剪贴板）: \(item.preview)")
-                return
-            }
-            pb.clearContents()
-            pb.writeObjects([url as NSURL])
+        pasteboardWriter.write(item) { [weak self] success in
+            guard let self, success else { return }
+            AppLog.ui.info("已复制并准备粘贴: \(item.type.rawValue)")
+            self.onPasteRequested?()
         }
-
-        // 写入完成后把监控的 lastChangeCount 对齐到当前 changeCount，
-        // 避免被自身写入误记为历史（替代旧的 suppressCount 计数抑制）。
-        monitor?.absorbChangeCount()
     }
 
     /// 切换收藏

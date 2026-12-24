@@ -3,10 +3,10 @@ import GRDB
 
 /// SQLite 持久化层，封装 GRDB。
 /// @unchecked Sendable：所有读写都经 DatabaseWriter（GRDB 内部并发控制），
-/// removeImageFiles 只用 FileManager（线程安全），无其他可变共享状态。
+/// 数据版本和维护状态分别由锁保护，文件删除只触碰应用自己的数据目录。
 final class ClipboardStore: @unchecked Sendable {
     /// DatabaseWriter 继承 DatabaseReader：DatabasePool（磁盘）与 DatabaseQueue（内存降级）都满足
-    private let db: any DatabaseWriter
+    let db: any DatabaseWriter
 
     /// 数据目录（~/Library/Application Support/MyClip/）
     let dataDirectory: URL
@@ -106,6 +106,10 @@ final class ClipboardStore: @unchecked Sendable {
                 CREATE INDEX IF NOT EXISTS idx_items_fav_time
                 ON \(ClipboardItem.databaseTableName)(is_favorite DESC, timestamp DESC)
                 """)
+            try db.execute(sql: """
+                CREATE INDEX IF NOT EXISTS idx_items_type_fav_time
+                ON \(ClipboardItem.databaseTableName)(type, is_favorite DESC, timestamp DESC)
+                """)
 
             // snippets 表（快捷回复模板）
             try db.create(table: ClipSnippet.databaseTableName, ifNotExists: true) { t in
@@ -183,36 +187,15 @@ final class ClipboardStore: @unchecked Sendable {
         bumpVersion()
 
         // 运行期维护触发（每 N 次插入，与 6h 定时先到为准）
+        maintenanceStateLock.lock()
         insertsSinceMaintenance += 1
-        if insertsSinceMaintenance >= Self.maintenanceInsertThreshold {
+        let shouldMaintain = insertsSinceMaintenance >= Self.maintenanceInsertThreshold
+        if shouldMaintain {
             insertsSinceMaintenance = 0
-            DispatchQueue.global(qos: .utility).async { [weak self] in
-                self?.runMaintenanceCycle(reason: "插入计数")
-            }
         }
+        maintenanceStateLock.unlock()
+        if shouldMaintain { enqueueMaintenance(reason: "插入计数") }
         return count
-    }
-
-    /// 清理数据库中已不存在引用的图片文件。
-    private func cleanupOrphanedImageFiles() {
-        let dataDir = dataDirectory.appendingPathComponent(AppConstants.dataFolderName, isDirectory: true)
-        guard let files = try? FileManager.default.contentsOfDirectory(
-            at: dataDir,
-            includingPropertiesForKeys: nil,
-            options: [.skipsHiddenFiles]
-        ) else { return }
-
-        let referenced = (try? db.read { db in
-            try ClipboardItem
-                .filter(Column("type") == ClipboardItemType.image.rawValue)
-                .fetchAll(db)
-                .compactMap(\.dataPath)
-        }) ?? []
-        let referencedPaths = Set(referenced.map { URL(fileURLWithPath: $0).standardizedFileURL.path })
-
-        for file in files where !referencedPaths.contains(file.standardizedFileURL.path) {
-            try? FileManager.default.removeItem(at: file)
-        }
     }
 
     /// 从 UserDefaults 读取最大记录数
@@ -224,7 +207,9 @@ final class ClipboardStore: @unchecked Sendable {
     /// 启动时执行一次自动清理（后台队列：过期记录清理 + 孤儿图片扫描 + 空间回收）。
     /// 历史图片多时是大量文件 I/O，绝不能跑在主线程阻塞启动。
     func performStartupCleanup() {
-        runMaintenanceCycle(reason: "启动")
+        maintenanceQueue.asyncAfter(deadline: .now() + 2) { [weak self] in
+            self?.enqueueMaintenance(reason: "启动")
+        }
     }
 
     // MARK: - 运行期维护
@@ -232,64 +217,12 @@ final class ClipboardStore: @unchecked Sendable {
     /// 菜单栏应用常年不重启，而清理/VACUUM/checkpoint 只在启动跑一次的话，
     /// freelist 空页与 WAL 高水位会随时间缓慢劣化——表现为越用越慢、重启才恢复。
     /// 这里挂周期维护：每 6 小时一次，或每 1000 次插入触发，两者先到为准。
-    private static let maintenanceInterval: TimeInterval = 6 * 3600
-    private static let maintenanceInsertThreshold = 1000
-    private var insertsSinceMaintenance = 0
-
-    func startPeriodicMaintenance() {
-        scheduleMaintenanceCycle(after: Self.maintenanceInterval)
-    }
-
-    private func scheduleMaintenanceCycle(after interval: TimeInterval) {
-        DispatchQueue.global(qos: .utility).asyncAfter(deadline: .now() + interval) { [weak self] in
-            guard let self else { return }
-            self.runMaintenanceCycle(reason: "定时")
-            self.scheduleMaintenanceCycle(after: Self.maintenanceInterval)
-        }
-    }
-
-    /// 维护步骤全部幂等或有阈值守卫，定时与插入触发并发执行也安全
-    private func runMaintenanceCycle(reason: String) {
-        let days = UserDefaults.standard.integer(forKey: "autoCleanupDays")
-        if days > 0 {
-            try? cleanupOlderThan(days: days)
-        }
-        cleanupOrphanedImageFiles()
-        vacuumIfBloated()
-        // WAL 高水位截断：VACUUM 回收出的空间不被 WAL 文件占回去
-        try? db.writeWithoutTransaction { db in
-            _ = try Row.fetchOne(db, sql: "PRAGMA wal_checkpoint(TRUNCATE)")
-        }
-        AppLog.store.debug("运行期维护完成（\(reason)）")
-    }
-
-    /// 空间回收：达到上限后每次插入都要淘汰一条最旧记录，删掉的页进 freelist
-    /// 而不归还文件（默认 auto_vacuum=NONE），久了库文件全是空页——实测用户库
-    /// 19MB 里 97% 是空闲页，VACUUM 后 444KB。空页越多，未命中索引的扫描和
-    /// 页缓存效率越差，所以定期回收。VACUUM 会重建整库，只在明显膨胀时做。
-    private func vacuumIfBloated() {
-        do {
-            let stats = try db.read { db -> (pages: Int, free: Int) in
-                let pages = try Int.fetchOne(db, sql: "PRAGMA page_count") ?? 0
-                let free = try Int.fetchOne(db, sql: "PRAGMA freelist_count") ?? 0
-                return (pages, free)
-            }
-            // 阈值：库超过 8MB（2000 页）且半数以上是空页
-            guard stats.pages > 2000, stats.free * 2 > stats.pages else { return }
-            // VACUUM 不能在事务里执行
-            try db.writeWithoutTransaction { db in
-                try db.execute(sql: "VACUUM")
-                // 增量回收（auto_vacuum 生效的库）+ 截断 WAL，
-                // 避免回收出来的空间又被 WAL 占着
-                try db.execute(sql: "PRAGMA incremental_vacuum")
-                _ = try Row.fetchOne(db, sql: "PRAGMA wal_checkpoint(TRUNCATE)")
-            }
-            let after = try db.read { db in try Int.fetchOne(db, sql: "PRAGMA page_count") ?? 0 }
-            AppLog.store.info("已回收数据库空间: \(stats.pages) 页 → \(after) 页")
-        } catch {
-            AppLog.store.error("数据库空间回收失败: \(error.localizedDescription)")
-        }
-    }
+    static let maintenanceInterval: TimeInterval = 6 * 3600
+    static let maintenanceInsertThreshold = 1000
+    let maintenanceQueue = DispatchQueue(label: "com.quork.store-maintenance", qos: .utility)
+    let maintenanceStateLock = NSLock()
+    var insertsSinceMaintenance = 0
+    var maintenanceEnqueued = false
 
     /// 检查 hash 是否已存在（去重）
     func exists(hash: String, within window: TimeInterval = AppConstants.dedupWindow) throws -> Bool {
@@ -309,6 +242,34 @@ final class ClipboardStore: @unchecked Sendable {
                 .order(Column("is_favorite").desc, Column("timestamp").desc)
                 .limit(limit, offset: offset)
                 .fetchAll(db)
+        }
+    }
+
+    func loadPage(
+        matching query: ClipboardItemQuery,
+        limit: Int,
+        offset: Int
+    ) throws -> ClipboardItemPage {
+        try db.read { db in
+            var request = ClipboardItem.all()
+            let keyword = query.normalizedKeyword
+            if !keyword.isEmpty {
+                request = request.filter(Column("preview").like("%\(keyword)%"))
+            }
+            if let type = query.type {
+                request = request.filter(Column("type") == type.rawValue)
+            }
+            if query.favoriteOnly {
+                request = request.filter(Column("is_favorite") == true)
+            }
+
+            let totalCount = try request.fetchCount(db)
+            let items = try request
+                .select(Self.listColumns)
+                .order(Column("is_favorite").desc, Column("timestamp").desc)
+                .limit(limit, offset: offset)
+                .fetchAll(db)
+            return ClipboardItemPage(items: items, totalCount: totalCount)
         }
     }
 
@@ -411,13 +372,14 @@ final class ClipboardStore: @unchecked Sendable {
 
     /// 切换收藏状态
     func toggleFavorite(id: String) throws {
-        try db.write { db in
-            if var item = try ClipboardItem.fetchOne(db, key: id) {
-                item.isFavorite.toggle()
-                try item.update(db)
-            }
+        let changed = try db.write { db in
+            try db.execute(
+                sql: "UPDATE items SET is_favorite = NOT is_favorite WHERE id = ?",
+                arguments: [id]
+            )
+            return db.changesCount > 0
         }
-        bumpVersion()
+        if changed { bumpVersion() }
     }
 
     /// 清空全部（保留收藏）
