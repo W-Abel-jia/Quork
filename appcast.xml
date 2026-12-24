@@ -3,6 +3,13 @@
   <channel>
     <title>Quork 更新</title>
     <item>
+      <title>0.1.2</title>
+      <pubDate>Thu, 24 Dec 2026 17:50:15 +0800</pubDate>
+      <sparkle:version>3</sparkle:version>
+      <sparkle:shortVersionString>0.1.2</sparkle:shortVersionString>
+      <enclosure url="https://github.com/W-Abel-jia/Quork/releases/download/v0.1.2/Quork-0.1.2.dmg" sparkle:edSignature="NMsfgIGHJltNp6NS7t8PjE+4vd/81AudpghZJ8qzZ7DewihqLbid06dcyB2A3bWhbaDaIWwEUxU3evZKGq33Bg==" length="6030531" type="application/octet-stream"/>
+    </item>
+    <item>
       <title>0.1.1</title>
       <pubDate>Thu, 24 Dec 2026 15:53:48 +0800</pubDate>
       <sparkle:version>2</sparkle:version>
