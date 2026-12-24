@@ -12,6 +12,11 @@ extension KeyboardShortcuts.Name {
         "toggleSnippetPanel",
         default: .init(.r, modifiers: [.command, .shift])
     )
+
+    static let toggleMergeCopyMode = Self(
+        "toggleMergeCopyMode",
+        default: .init(.m, modifiers: [.command, .shift])
+    )
 }
 
 /// 全局热键管理（基于 KeyboardShortcuts 库）
@@ -20,6 +25,7 @@ final class HotkeyManager {
 
     private var mainToggleHandler: ToggleHandler?
     private var snippetToggleHandler: ToggleHandler?
+    private var mergeToggleHandler: ToggleHandler?
 
     init() {}
 
@@ -39,5 +45,14 @@ final class HotkeyManager {
             self?.snippetToggleHandler?()
         }
         AppLog.hotkey.info("已注册快捷回复热键 ⌘⇧R")
+    }
+
+    /// 注册 ⌘⇧M 切换连续复制合并模式
+    func registerMergeToggle(handler: @escaping ToggleHandler) {
+        self.mergeToggleHandler = handler
+        KeyboardShortcuts.onKeyUp(for: .toggleMergeCopyMode) { [weak self] in
+            self?.mergeToggleHandler?()
+        }
+        AppLog.hotkey.info("已注册连续复制合并热键 ⌘⇧M")
     }
 }

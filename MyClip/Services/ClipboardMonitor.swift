@@ -27,6 +27,7 @@ final class ClipboardMonitor: ObservableObject {
     /// 派发与 absorbChangeCount 在主线程，处理管道在 workQueue，需要同步。
     private let stateLock = NSLock()
     private var changeTracker: ClipboardChangeTracker
+    private var mergeSession = MergeCopySession()
 
     /// provider 暂不可用时的退避重试间隔（秒），最多 3 次
     private let retryDelays: [TimeInterval] = [0.05, 0.15, 0.3]
@@ -67,9 +68,39 @@ final class ClipboardMonitor: ObservableObject {
         pollTimer = nil
         stateLock.lock()
         changeTracker.advanceGeneration()   // 使已排队/重试中的任务失效
+        mergeSession.stop()
+        let mergeSnapshot = mergeSession.snapshot
         stateLock.unlock()
         isMonitoring = false
+        postMergeSnapshot(mergeSnapshot)
         AppLog.clipboard.info("剪贴板监控已停止")
+    }
+
+    // MARK: - 连续复制合并控制
+
+    func mergeCopySnapshot() -> MergeCopySnapshot {
+        stateLock.lock(); defer { stateLock.unlock() }
+        return mergeSession.snapshot
+    }
+
+    func toggleMergeMode() {
+        stateLock.lock()
+        if mergeSession.isActive {
+            mergeSession.stop()
+        } else {
+            mergeSession.start()
+        }
+        let snapshot = mergeSession.snapshot
+        stateLock.unlock()
+        postMergeSnapshot(snapshot)
+    }
+
+    func resetMergeBuffer() {
+        stateLock.lock()
+        mergeSession.resetBuffer()
+        let snapshot = mergeSession.snapshot
+        stateLock.unlock()
+        postMergeSnapshot(snapshot)
     }
 
     // MARK: - 轮询
@@ -170,19 +201,89 @@ final class ClipboardMonitor: ObservableObject {
             return
         }
 
+        let mergeAction: MergeIngestAction
+        if item.isTextual {
+            let separator = UserDefaults.standard.string(forKey: AppConstants.mergeSeparatorKey)
+                ?? AppConstants.defaultMergeSeparator
+            stateLock.lock()
+            mergeAction = mergeSession.ingest(text: item.content, separator: separator)
+            stateLock.unlock()
+        } else {
+            // 图片/文件正常入库，但不打断文本合并会话
+            mergeAction = .passThrough
+        }
+
         do {
-            let count = try store.insert(item)
-            AppLog.clipboard.info("已记录: type=\(item.type.rawValue) 长度=\(item.content.count)字 预览=\(item.preview.prefix(40))")
-            // SoundFeedback 内部会切回主线程播放
-            SoundFeedback.playSuccess()
-            // 通知 HistoryViewModel 头部插入一行（携带最新总条数，满库淘汰后 count 不变）
-            NotificationCenter.default.post(
-                name: .clipboardItemInserted,
-                object: nil,
-                userInfo: ["item": item, "count": count]
-            )
+            switch mergeAction {
+            case .passThrough, .insertFirst:
+                try commitNewItem(item)
+                if case .insertFirst = mergeAction {
+                    stateLock.lock()
+                    mergeSession.bind(itemID: item.id, text: item.content, count: 1)
+                    let snapshot = mergeSession.snapshot
+                    stateLock.unlock()
+                    postMergeSnapshot(snapshot)
+                }
+            case .append(let combinedText, let targetID):
+                try commitMergedText(combinedText, targetID: targetID, pasteboard: pb)
+            }
         } catch {
             AppLog.clipboard.error("写入失败: \(error.localizedDescription)")
+        }
+    }
+
+    private func commitNewItem(_ item: ClipboardItem) throws {
+        let count = try store.insert(item)
+        AppLog.clipboard.info("已记录: type=\(item.type.rawValue) 长度=\(item.content.count)字 预览=\(item.preview.prefix(40))")
+        // SoundFeedback 内部会切回主线程播放
+        SoundFeedback.playSuccess()
+        // 通知 HistoryViewModel 头部插入一行（携带最新总条数，满库淘汰后 count 不变）
+        NotificationCenter.default.post(
+            name: .clipboardItemInserted,
+            object: nil,
+            userInfo: ["item": item, "count": count]
+        )
+    }
+
+    private func commitMergedText(_ combinedText: String, targetID: String, pasteboard pb: NSPasteboard) throws {
+        var merged = (try? store.loadFullItem(id: targetID)) ?? ClipboardItem(text: combinedText)
+        merged.id = targetID
+        merged.updateText(combinedText, rtfData: nil, timestamp: Date())
+
+        let updated = try store.updateFullItem(merged)
+        if !updated {
+            _ = try store.insert(merged)
+        }
+
+        // 把拼接结果同步到系统剪贴板，并立即对齐 changeCount 防止监控自触发
+        pb.clearContents()
+        pb.setString(combinedText, forType: .string)
+        absorbChangeCount()
+
+        stateLock.lock()
+        let newCount = mergeSession.snapshot.mergedCount + 1
+        mergeSession.bind(itemID: targetID, text: combinedText, count: newCount)
+        let snapshot = mergeSession.snapshot
+        stateLock.unlock()
+
+        SoundFeedback.playSuccess()
+        DispatchQueue.main.async {
+            NotificationCenter.default.post(
+                name: .clipboardItemUpdated,
+                object: nil,
+                userInfo: ["item": merged]
+            )
+        }
+        postMergeSnapshot(snapshot)
+    }
+
+    private func postMergeSnapshot(_ snapshot: MergeCopySnapshot) {
+        DispatchQueue.main.async {
+            NotificationCenter.default.post(
+                name: .clipboardMergeStateChanged,
+                object: nil,
+                userInfo: ["snapshot": snapshot]
+            )
         }
     }
 
@@ -315,4 +416,8 @@ final class ClipboardMonitor: ObservableObject {
 extension Notification.Name {
     /// 剪贴板监控写入新记录（userInfo: item / count）
     static let clipboardItemInserted = Notification.Name("com.quork.clipboardItemInserted")
+    /// 已有记录被原地更新（userInfo: item）
+    static let clipboardItemUpdated = Notification.Name("com.quork.clipboardItemUpdated")
+    /// 连续复制合并模式状态变化（userInfo: snapshot）
+    static let clipboardMergeStateChanged = Notification.Name("com.quork.clipboardMergeStateChanged")
 }

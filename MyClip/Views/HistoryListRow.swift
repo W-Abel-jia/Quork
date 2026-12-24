@@ -1,48 +1,91 @@
 import SwiftUI
 
 /// 单条剪贴板记录行（紧凑布局）
-struct HistoryListRow: View {
+struct HistoryListRow: View, Equatable {
     let item: ClipboardItem
     let index: Int              // 序号（0-based），显示为 index+1，第10条显示 0
     let isSelected: Bool
+    var isSelectionMode: Bool = false
+    var isChecked: Bool = false
     let onCopy: () -> Void
     let onPaste: () -> Void
     let onToggleFavorite: () -> Void
     let onDelete: () -> Void
+    var onToggleSelection: () -> Void = {}
+    var onEnterSelectionMode: () -> Void = {}
+    var onExitSelectionMode: () -> Void = {}
+    var onRowTap: (NSEvent.ModifierFlags) -> Void = { _ in }
 
     @State private var isHoveringRow = false
     @State private var thumbnail: NSImage?
     @State private var fileIcon: NSImage?
     @State private var sourceIcon: NSImage?
 
+    static func == (lhs: HistoryListRow, rhs: HistoryListRow) -> Bool {
+        lhs.index == rhs.index
+            && lhs.item.id == rhs.item.id
+            && lhs.item.contentHash == rhs.item.contentHash
+            && lhs.item.timestamp == rhs.item.timestamp
+            && lhs.item.preview == rhs.item.preview
+            && lhs.item.isFavorite == rhs.item.isFavorite
+            && lhs.item.type == rhs.item.type
+            && lhs.item.dataPath == rhs.item.dataPath
+            && lhs.item.appSource == rhs.item.appSource
+            && lhs.isSelected == rhs.isSelected
+            && lhs.isSelectionMode == rhs.isSelectionMode
+            && lhs.isChecked == rhs.isChecked
+    }
+
     var body: some View {
         HStack(spacing: 10) {
-            // 序号（1-10；第 10 条快捷键仍是 ⌘0，但序号按直觉显示 10）
-            Text("\(index + 1)")
-                .font(.system(size: 12, weight: .semibold).monospacedDigit())
-                .foregroundStyle(isSelected ? .primary : .tertiary)
-                .frame(width: 16, height: 20)
-
-            // 图标/缩略图（按类型区分）
-            leadingIcon
-
-            // 内容预览
-            Text(displayPreview)
-                .font(.system(size: 13))
-                .lineLimit(1)
-                .truncationMode(.tail)
-                .foregroundStyle(.primary)
-                .frame(maxWidth: .infinity, alignment: .leading)
-
-            // 来源 App 图标（仅新版 bundle id 格式能反查到图标；旧数据存的是 App 名，不显示）
-            if let sourceIcon {
-                Image(nsImage: sourceIcon)
-                    .resizable()
-                    .aspectRatio(contentMode: .fit)
-                    .frame(width: 14, height: 14)
-                    .opacity(0.6)
-                    .help(item.appSource ?? "")
+            if isSelectionMode {
+                Button(action: onToggleSelection) {
+                    Image(systemName: isChecked ? "checkmark.circle.fill" : "circle")
+                        .font(.system(size: 14))
+                        .foregroundStyle(isChecked ? Color.accentColor : Color.secondary)
+                        .frame(width: 16, height: 20)
+                        .contentShape(Rectangle())
+                }
+                .buttonStyle(.plain)
+            } else {
+                Text("\(index + 1)")
+                    .font(.system(size: 12, weight: .semibold).monospacedDigit())
+                    .foregroundStyle(isSelected ? .primary : .tertiary)
+                    .frame(width: 16, height: 20)
             }
+
+            // 中间主体区域（不含任何按钮）：点击事件由 AppKit 直接分发，零延迟且无手势冲突
+            HStack(spacing: 10) {
+                leadingIcon
+
+                Text(displayPreview)
+                    .font(.system(size: 13))
+                    .lineLimit(1)
+                    .truncationMode(.tail)
+                    .foregroundStyle(.primary)
+                    .frame(maxWidth: .infinity, alignment: .leading)
+
+                if let sourceIcon {
+                    Image(nsImage: sourceIcon)
+                        .resizable()
+                        .aspectRatio(contentMode: .fit)
+                        .frame(width: 14, height: 14)
+                        .opacity(0.6)
+                        .help(item.appSource ?? "")
+                }
+            }
+            .overlay(
+                RowClickOverlay(
+                    onSingleClick: { modifiers in onRowTap(modifiers) },
+                    onDoubleClick: {
+                        if isSelectionMode {
+                            // 第一次 mouseDown 已完成勾选切换，双击第二次不重复翻转
+                        } else {
+                            onPaste()
+                        }
+                    }
+                )
+            )
 
             // 收藏按钮
             Button(action: onToggleFavorite) {
@@ -60,6 +103,13 @@ struct HistoryListRow: View {
         .onHover { isHoveringRow = $0 }
         .help(tooltipText)
         .contextMenu {
+            if isSelectionMode {
+                Button(isChecked ? "取消勾选" : "勾选") { onToggleSelection() }
+                Button("退出多选") { onExitSelectionMode() }
+                Divider()
+            } else {
+                Button("进入多选") { onEnterSelectionMode() }
+            }
             // 文本类明示"纯文本"：Quork 入库时只存 .string，复制永不带格式
             switch item.type {
             case .text, .link, .code:
@@ -71,7 +121,6 @@ struct HistoryListRow: View {
             Divider()
             Button("删除", role: .destructive) { onDelete() }
         }
-        .onTapGesture(count: 2) { onPaste() }
         // 后台加载缩略图/文件图标；dataPath 变化（翻页/刷新复用 cell）时自动重载
         .task(id: item.dataPath) {
             if let path = item.dataPath {
@@ -142,7 +191,9 @@ struct HistoryListRow: View {
 
     /// 行背景色
     private var rowBackground: Color {
-        if isSelected {
+        if isSelectionMode && isChecked {
+            return Color.accentColor.opacity(0.16)
+        } else if isSelected {
             return Color.accentColor.opacity(0.2)
         } else if isHoveringRow {
             return Color.primary.opacity(0.06)

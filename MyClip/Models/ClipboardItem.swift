@@ -48,18 +48,38 @@ struct ClipboardItem: Identifiable, Codable, Equatable, FetchableRecord, Mutable
 // MARK: - 便利构造
 
 extension ClipboardItem {
+    /// 是否为文本类条目（文本/链接/代码）
+    var isTextual: Bool {
+        type == .text || type == .link || type == .code
+    }
+
+    /// 由正文生成单行预览（换行拉平为空格并截断到 200 字）
+    static func makePreview(from text: String) -> String {
+        let normalized = text.replacingOccurrences(of: "\n", with: " ")
+        let trimmed = normalized.trimmingCharacters(in: .whitespaces)
+        return String(trimmed.prefix(200))
+    }
+
+    /// 原地更新文本内容（用于连续复制合并）
+    mutating func updateText(_ text: String, rtfData: Data? = nil, timestamp: Date = Date()) {
+        content = text
+        type = .detect(from: text)
+        preview = Self.makePreview(from: text)
+        contentHash = Self.hash(of: text)
+        self.rtfData = rtfData
+        self.timestamp = timestamp
+        dataPath = nil
+    }
+
     /// 从文本创建
     init(text: String, rtfData: Data? = nil, timestamp: Date = Date(), appSource: String? = nil) {
         // preview 把换行符拉平为空格，便于单行显示；content 保留原始换行，复制时恢复
-        let normalized = text.replacingOccurrences(of: "\n", with: " ")
-        let trimmed = normalized.trimmingCharacters(in: .whitespaces)
-        let preview = String(trimmed.prefix(200))
         self.id = UUID().uuidString
         self.content = text
         self.type = .detect(from: text)
         self.timestamp = timestamp
         self.dataPath = nil
-        self.preview = preview
+        self.preview = Self.makePreview(from: text)
         self.isFavorite = false
         self.contentHash = ClipboardItem.hash(of: text)
         self.appSource = appSource

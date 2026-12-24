@@ -29,6 +29,12 @@ echo ""
 echo "==> 完成"
 echo "用 Xcode 打开: open MyClip.xcodeproj"
 
+# Debug 包也固定 DR，避免和 /Applications 正式包互相顶掉辅助功能授权记录
+DEBUG_APP=$(find ~/Library/Developer/Xcode/DerivedData -maxdepth 5 -name "Quork.app" -path "*/Debug/*" 2>/dev/null | head -1)
+if [ -n "$DEBUG_APP" ] && [ -d "$DEBUG_APP" ]; then
+  bash scripts/sign_adhoc.sh "$DEBUG_APP" && echo "已签名稳定 DR: $DEBUG_APP"
+fi
+
 if [ "${QUORK_RESET_TCC}" = "1" ]; then
     # tccutil 按 bundle id 生效，会连带清掉 /Applications 里正式副本的授权，
     # 所以默认不做；只有确实要重现"首次授权"流程时才 QUORK_RESET_TCC=1 ./build.sh

@@ -10,7 +10,12 @@ extension AppDelegate {
 
     func setupPanel() {
         let hostingView = NSHostingView(
-            rootView: MainWindow(viewModel: historyVM, snippetVM: snippetVM, permissions: permissions)
+            rootView: MainWindow(
+                viewModel: historyVM,
+                snippetVM: snippetVM,
+                statsVM: statsVM,
+                permissions: permissions
+            )
         )
 
         let panel = NSPanel(
@@ -37,6 +42,14 @@ extension AppDelegate {
     /// 在扩展文件里不能标 private——主文件 setupStatusBar 要用它做 selector）
     @objc func togglePanelAction() {
         togglePanel(tab: .history)
+    }
+
+    @objc func openStatsAction() {
+        togglePanel(tab: .stats)
+    }
+
+    @objc func toggleMergeModeAction() {
+        monitor.toggleMergeMode()
     }
 
     /// 切换面板显隐；指定目标 Tab。
@@ -83,6 +96,7 @@ extension AppDelegate {
         // 旧实现一次呼出最多触发 3 次全量查询 + 3 次列表重建
         historyVM.activeTab = tab
         historyVM.closePreview()
+        historyVM.exitSelectionMode()
         historyVM.performSilentReset {
             if !historyVM.searchText.isEmpty { historyVM.searchText = "" }
             if historyVM.showFavoritesOnly { historyVM.showFavoritesOnly = false }
@@ -93,6 +107,8 @@ extension AppDelegate {
                 if !snippetVM.searchText.isEmpty { snippetVM.searchText = "" }
             }
             snippetVM.loadIfDataChanged()
+        } else if tab == .stats {
+            statsVM.loadIfNeeded()
         }
     }
 

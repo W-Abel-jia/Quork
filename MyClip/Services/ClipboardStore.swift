@@ -143,7 +143,7 @@ final class ClipboardStore: @unchecked Sendable {
         return _dataVersion
     }
 
-    private func bumpVersion() {
+    func bumpVersion() {
         versionLock.lock(); _dataVersion &+= 1; versionLock.unlock()
     }
 
@@ -163,7 +163,7 @@ final class ClipboardStore: @unchecked Sendable {
     /// 返回插入并淘汰后的总条数（满库时不变），供通知携带最新 count。
     @discardableResult
     func insert(_ item: ClipboardItem) throws -> Int {
-        let (removedImages, count) = try db.write { db -> ([ClipboardItem], Int) in
+        let (removedImagePaths, count) = try db.write { db -> ([String], Int) in
             var copy = item
             try copy.insert(db)
 
@@ -173,17 +173,18 @@ final class ClipboardStore: @unchecked Sendable {
             guard count > limit else { return ([], count) }
 
             let excess = count - limit
-            let removed = try ClipboardItem
-                .filter(Column("is_favorite") == false)
-                .order(Column("timestamp").asc)
-                .limit(excess)
-                .fetchAll(db)
-            _ = try ClipboardItem
-                .filter(keys: removed.map(\.id))
-                .deleteAll(db)
-            return (removed, count - excess)
+            // 只取被淘汰行 id 与其中图片路径，绝不把 content/rtf_data 大字段 fetchAll 进内存
+            let evictedIDs = try String.fetchAll(
+                db,
+                sql: "SELECT id FROM items WHERE is_favorite = 0 ORDER BY timestamp ASC LIMIT ?",
+                arguments: [excess]
+            )
+            guard !evictedIDs.isEmpty else { return ([], count) }
+            let imagePaths = try imagePaths(db, matchingIDs: evictedIDs)
+            _ = try ClipboardItem.filter(keys: evictedIDs).deleteAll(db)
+            return (imagePaths, count - evictedIDs.count)
         }
-        removeImageFiles(for: removedImages)
+        deleteImageFiles(atPaths: removedImagePaths)
         bumpVersion()
 
         // 运行期维护触发（每 N 次插入，与 6h 定时先到为准）
@@ -347,14 +348,29 @@ final class ClipboardStore: @unchecked Sendable {
     }
 
     /// 只删除应用自己生成的图片文件，绝不触碰普通文件记录指向的用户文件。
-    private func removeImageFiles(for items: [ClipboardItem]) {
+    func removeImageFiles(for items: [ClipboardItem]) {
+        deleteImageFiles(atPaths: items.compactMap { $0.type == .image ? $0.dataPath : nil })
+    }
+
+    /// 在事务内查出指定记录（或筛选条件）中图片记录的文件路径，只物化路径字符串
+    private func imagePaths(_ db: Database, matchingIDs ids: [String]) throws -> [String] {
+        guard !ids.isEmpty else { return [] }
+        let placeholders = ids.map { _ in "?" }.joined(separator: ",")
+        return try String.fetchAll(
+            db,
+            sql: "SELECT data_path FROM items WHERE type = ? AND data_path IS NOT NULL AND id IN (\(placeholders))",
+            arguments: StatementArguments([ClipboardItemType.image.rawValue] + ids)
+        )
+    }
+
+    private func deleteImageFiles(atPaths paths: [String]) {
+        guard !paths.isEmpty else { return }
         let dataDirectory = dataDirectory
             .appendingPathComponent(AppConstants.dataFolderName, isDirectory: true)
             .standardizedFileURL
         let dataPath = dataDirectory.path
 
-        for item in items where item.type == .image {
-            guard let path = item.dataPath else { continue }
+        for path in paths {
             let fileURL = URL(fileURLWithPath: path).standardizedFileURL
             guard fileURL.path.hasPrefix(dataPath + "/") else {
                 AppLog.store.warning("拒绝删除数据目录外的图片: \(fileURL.path)")
@@ -384,18 +400,20 @@ final class ClipboardStore: @unchecked Sendable {
 
     /// 清空全部（保留收藏）
     func clearAll(keepingFavorites: Bool = true) throws {
-        let removedImages = try db.write { db -> [ClipboardItem] in
-            let request: QueryInterfaceRequest<ClipboardItem>
-            if keepingFavorites {
-                request = ClipboardItem.filter(Column("is_favorite") == false)
-            } else {
-                request = ClipboardItem.all()
-            }
-            let removed = try request.fetchAll(db)
+        let removedImagePaths = try db.write { db -> [String] in
+            let sql = keepingFavorites
+                ? "SELECT data_path FROM items WHERE type = ? AND data_path IS NOT NULL AND is_favorite = 0"
+                : "SELECT data_path FROM items WHERE type = ? AND data_path IS NOT NULL"
+            let paths = try String.fetchAll(
+                db, sql: sql, arguments: [ClipboardItemType.image.rawValue]
+            )
+            let request = keepingFavorites
+                ? ClipboardItem.filter(Column("is_favorite") == false)
+                : ClipboardItem.all()
             _ = try request.deleteAll(db)
-            return removed
+            return paths
         }
-        removeImageFiles(for: removedImages)
+        deleteImageFiles(atPaths: removedImagePaths)
         bumpVersion()
     }
 
@@ -403,14 +421,17 @@ final class ClipboardStore: @unchecked Sendable {
     func cleanupOlderThan(days: Int) throws {
         guard days > 0 else { return }
         let cutoff = Date().addingTimeInterval(TimeInterval(-days * 86400))
-        let removedImages = try db.write { db -> [ClipboardItem] in
-            let request = ClipboardItem
-                .filter(Column("timestamp") < cutoff && Column("is_favorite") == false)
-            let removed = try request.fetchAll(db)
+        let removedImagePaths = try db.write { db -> [String] in
+            let paths = try String.fetchAll(
+                db,
+                sql: "SELECT data_path FROM items WHERE type = ? AND data_path IS NOT NULL AND timestamp < ? AND is_favorite = 0",
+                arguments: [ClipboardItemType.image.rawValue, cutoff]
+            )
+            let request = ClipboardItem.filter(Column("timestamp") < cutoff && Column("is_favorite") == false)
             _ = try request.deleteAll(db)
-            return removed
+            return paths
         }
-        removeImageFiles(for: removedImages)
+        deleteImageFiles(atPaths: removedImagePaths)
         bumpVersion()
         AppLog.store.info("已清理 \(days) 天前的记录")
     }

@@ -41,4 +41,17 @@ enum AppConstants {
 
     /// 首次启动同意 UserDefaults 键
     static let clipboardConsentKey = "clipboardConsentGiven"
+
+    /// 连续复制合并分隔符 UserDefaults 键
+    static let mergeSeparatorKey = "mergeSeparator"
+    static let defaultMergeSeparator = "\n"
+
+    /// 分隔符预设选项（标签, 实际字符串）
+    static let mergeSeparatorPresets: [(String, String)] = [
+        ("换行", "\n"),
+        ("空行", "\n\n"),
+        ("空格", " "),
+        ("逗号", ", "),
+        ("制表符", "\t"),
+    ]
 }

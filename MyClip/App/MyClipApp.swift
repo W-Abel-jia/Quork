@@ -15,6 +15,7 @@ struct QuorkApp: App {
 /// 设置页
 struct SettingsView: View {
     @EnvironmentObject var permissions: PermissionsManager
+    @EnvironmentObject var backupVM: BackupViewModel
     @FocusState private var focusedField: Field?
 
     enum Field { case maxItems, autoCleanup }
@@ -26,6 +27,7 @@ struct SettingsView: View {
     @AppStorage("soundName") private var soundName = "Tink"
     @AppStorage("trimWhitespaceOnCopy") private var trimWhitespaceOnCopy = false
     @AppStorage("preserveRichText") private var preserveRichText = false
+    @AppStorage("mergeSeparator") private var mergeSeparator = AppConstants.defaultMergeSeparator
 
     @State private var maxItemsInput: String = ""
     @State private var autoCleanupInput: String = ""
@@ -46,6 +48,15 @@ struct SettingsView: View {
                     KeyboardShortcuts.Recorder("快捷回复面板", name: .toggleSnippetPanel)
                     Button("重置") {
                         KeyboardShortcuts.reset(.toggleSnippetPanel)
+                    }
+                    .buttonStyle(.borderless)
+                    .font(.system(size: 11))
+                    .foregroundStyle(.secondary)
+                }
+                HStack {
+                    KeyboardShortcuts.Recorder("连续复制合并", name: .toggleMergeCopyMode)
+                    Button("重置") {
+                        KeyboardShortcuts.reset(.toggleMergeCopyMode)
                     }
                     .buttonStyle(.borderless)
                     .font(.system(size: 11))
@@ -104,6 +115,39 @@ struct SettingsView: View {
                 Text(autoCleanupDays == 0 ? "不会自动清理记录" : "超过 \(autoCleanupDays) 天的非收藏记录会在启动时清理")
                     .font(.system(size: 11))
                     .foregroundStyle(.secondary)
+                Divider()
+                HStack {
+                    Button("导出备份…") { backupVM.exportFullBackup() }
+                    Button("导入备份…") { backupVM.importBackup() }
+                    if backupVM.isWorking {
+                        ProgressView().controlSize(.small)
+                    }
+                    Spacer()
+                }
+                .disabled(backupVM.isWorking)
+                Text("JSON 格式包含文本、图片与富文本；导入时自动合并去重，不会覆盖现有记录")
+                    .font(.system(size: 11))
+                    .foregroundStyle(.secondary)
+                if let message = backupVM.statusMessage {
+                    Text(message)
+                        .font(.system(size: 11))
+                        .foregroundStyle(.green)
+                }
+                if let error = backupVM.errorMessage {
+                    Text(error)
+                        .font(.system(size: 11))
+                        .foregroundStyle(.red)
+                }
+            }
+            Section("连续复制合并") {
+                Picker("拼接分隔符", selection: $mergeSeparator) {
+                    ForEach(Array(AppConstants.mergeSeparatorPresets.enumerated()), id: \.offset) { _, preset in
+                        Text(preset.0).tag(preset.1)
+                    }
+                }
+                Text("开启合并后（快捷键 ⌘⇧M 或菜单栏菜单），连续复制的文本会实时拼接成同一条记录并写回剪贴板")
+                    .font(.system(size: 11))
+                    .foregroundStyle(.secondary)
             }
             Section("通用") {
                 Toggle("开机启动", isOn: $launchAtLogin)
@@ -147,7 +191,8 @@ struct SettingsView: View {
                     Spacer()
                     if !permissions.hasAccessibilityPermission {
                         Button("去授权") {
-                            permissions.openSystemAccessibilitySettings()
+                            permissions.requestAccessibility()
+                            permissions.startMonitoring()
                         }
                     }
                 }
@@ -159,7 +204,7 @@ struct SettingsView: View {
                 HStack {
                     Text("版本")
                     Spacer()
-                    Text("0.1.0")
+                    Text(Bundle.main.object(forInfoDictionaryKey: "CFBundleShortVersionString") as? String ?? "")
                         .foregroundStyle(.secondary)
                 }
                 HStack {
@@ -172,7 +217,7 @@ struct SettingsView: View {
             }
         }
         .formStyle(.grouped)
-        .frame(width: 460, height: 520)
+        .frame(width: 460, height: 580)
         .background(
             Color.clear
                 .contentShape(Rectangle())

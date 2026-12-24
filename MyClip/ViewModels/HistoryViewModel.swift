@@ -6,6 +6,13 @@ import AppKit
 enum PanelTab: Hashable {
     case history
     case snippets
+    case stats
+}
+
+struct KeyboardScrollRequest: Equatable {
+    let targetID: String
+    let toTop: Bool
+    let sequence: Int
 }
 
 /// 历史列表 ViewModel
@@ -25,6 +32,10 @@ final class HistoryViewModel: ObservableObject {
 
     // 键盘选中
     @Published var selectedIndex: Int? = nil
+    /// 仅键盘翻页/导航触发滚动；鼠标点击行不再触发程序滚动居中
+    @Published private(set) var scrollRequest: KeyboardScrollRequest?
+    private var scrollSequence = 0
+    private var scrollTopAfterLoad = false
 
     // 预览面板（QuickLook 风格，空格切换）
     @Published var previewItem: ClipboardItem? = nil
@@ -36,9 +47,25 @@ final class HistoryViewModel: ObservableObject {
 
     // 删除撤销
     @Published var showUndoToast = false
-    private var lastDeletedItem: ClipboardItem?
-    private var undoTimer: Timer?
+    // 以下属性在 +Actions / +MultiSelect 扩展中读写，需保持 internal（跨文件扩展不可见 private）
+    var lastDeletedItems: [ClipboardItem] = []
+    var undoTimer: Timer?
     let pageSize = 10
+
+    // 轻提示横幅（导出成功、批量操作等）
+    @Published var noticeMessage: String?
+    private var noticeTimer: Timer?
+
+    // 多选批量操作
+    @Published var isSelectionMode = false
+    @Published var selectedIDs: Set<String> = []
+    var lastClickedIndex: Int?
+
+    // 实时连续复制合并状态（由 ClipboardMonitor 广播同步）
+    @Published var mergeSnapshot = MergeCopySnapshot()
+    var onToggleMergeMode: (() -> Void)?
+    var onResetMergeBuffer: (() -> Void)?
+    var onExportSelected: ((Set<String>) -> Void)?
 
     /// 数据库降级模式（磁盘库打不开退到内存库）：UI 显示常驻横幅
     let isStoreDegraded: Bool
@@ -47,8 +74,8 @@ final class HistoryViewModel: ObservableObject {
     /// 此时自动粘贴被系统禁止，面板需提示用户手动 ⌘V
     @Published var isSecureInputActive = false
 
-    private let store: ClipboardStore
-    private let pasteboardWriter: PasteboardWriter
+    let store: ClipboardStore
+    let pasteboardWriter: PasteboardWriter
     private var cancellables = Set<AnyCancellable>()
 
     /// 请求代际：reload/applyFilter 每次 +1，旧请求的异步结果落地前发现
@@ -115,34 +142,56 @@ final class HistoryViewModel: ObservableObject {
     var canPrev: Bool { currentPage > 0 }
     var canNext: Bool { (currentPage + 1) * pageSize < totalCount }
 
-    func nextPage() { if canNext { currentPage += 1; reload() } }
-    func prevPage() { if canPrev { currentPage -= 1; reload() } }
+    func nextPage() {
+        if canNext { currentPage += 1; scrollTopAfterLoad = true; reload() }
+    }
+    func prevPage() {
+        if canPrev { currentPage -= 1; scrollTopAfterLoad = true; reload() }
+    }
 
     // MARK: - 键盘导航
 
-    func selectNext() {
+    func selectNext(extendingSelection: Bool = false) {
         guard !items.isEmpty else { return }
         if let idx = selectedIndex {
             if idx + 1 < items.count {
-                selectedIndex = idx + 1
+                if selectedIndex != idx + 1 { selectedIndex = idx + 1 }
             } else if canNext {
-                // 已到最后一条且还有下一页：↓ 翻到下一页（reload 会把选中重置到第 0 条）。
                 nextPage()
+                return
             }
         } else {
             selectedIndex = 0
         }
+        emitKeyboardScroll(toTop: false)
+        if extendingSelection, let idx = selectedIndex, idx < items.count {
+            if !isSelectionMode { isSelectionMode = true }
+            if !selectedIDs.contains(items[idx].id) { selectedIDs.insert(items[idx].id) }
+            lastClickedIndex = idx
+        }
         followPreviewToSelection()
     }
 
-    func selectPrev() {
+    func selectPrev(extendingSelection: Bool = false) {
         guard !items.isEmpty else { return }
         if let idx = selectedIndex, idx > 0 {
-            selectedIndex = idx - 1
+            if selectedIndex != idx - 1 { selectedIndex = idx - 1 }
         } else {
             selectedIndex = 0
         }
+        emitKeyboardScroll(toTop: false)
+        if extendingSelection, let idx = selectedIndex, idx < items.count {
+            if !isSelectionMode { isSelectionMode = true }
+            if !selectedIDs.contains(items[idx].id) { selectedIDs.insert(items[idx].id) }
+            lastClickedIndex = idx
+        }
         followPreviewToSelection()
+    }
+
+    private func emitKeyboardScroll(toTop: Bool) {
+        guard let idx = selectedIndex, idx < items.count else { return }
+        scrollSequence &+= 1
+        scrollRequest = KeyboardScrollRequest(targetID: items[idx].id, toTop: toTop, sequence: scrollSequence)
     }
 
     // MARK: - 预览
@@ -175,7 +224,7 @@ final class HistoryViewModel: ObservableObject {
     }
 
     func closePreview() {
-        previewItem = nil
+        if previewItem != nil { previewItem = nil }
     }
 
     private func followPreviewToSelection() {
@@ -204,14 +253,17 @@ final class HistoryViewModel: ObservableObject {
     }
 
     func reload() {
-        performLoad(query: currentQuery)
+        performLoad(query: currentQuery, preserveSelection: false)
     }
 
-    private func performLoad(query: ClipboardItemQuery) {
-        isLoading = true
+    private func performLoad(query: ClipboardItemQuery, preserveSelection: Bool) {
+        if !isLoading { isLoading = true }
         let page = currentPage
         let offset = currentPage * pageSize
         let size = pageSize
+        let previousSelectedID = selectedIndex.flatMap { $0 < items.count ? items[$0].id : nil }
+        let previousSelectedIndex = selectedIndex
+        let previousPreviewID = previewItem?.id
         let store = self.store   // 在 MainActor 上取出引用，detached 闭包内不再访问隔离属性
         let versionNow = store.dataVersion
         requestGeneration += 1
@@ -231,13 +283,40 @@ final class HistoryViewModel: ObservableObject {
                 await MainActor.run {
                     guard self.requestGeneration == gen else { return }
                     self.items = result.items
-                    self.totalCount = result.totalCount
+                    if self.totalCount != result.totalCount { self.totalCount = result.totalCount }
                     self.dataVersionAtLastLoad = versionNow
                     self.loadedQuery = query
                     self.loadedPage = page
                     self.isLoading = false
-                    self.selectedIndex = result.items.isEmpty ? nil : 0
-                    self.previewItem = nil
+                    if self.scrollTopAfterLoad {
+                        self.scrollTopAfterLoad = false
+                        self.selectedIndex = result.items.isEmpty ? nil : 0
+                        if let first = result.items.first {
+                            self.scrollSequence &+= 1
+                            self.scrollRequest = KeyboardScrollRequest(targetID: first.id, toTop: true, sequence: self.scrollSequence)
+                        }
+                        self.previewItem = nil
+                    } else if preserveSelection {
+                        if let previousSelectedID,
+                           let matchIdx = result.items.firstIndex(where: { $0.id == previousSelectedID }) {
+                            self.selectedIndex = matchIdx
+                        } else {
+                            self.selectedIndex = result.items.isEmpty
+                                ? nil
+                                : min(previousSelectedIndex ?? 0, result.items.count - 1)
+                        }
+                        if let pid = previousPreviewID,
+                           result.items.contains(where: { $0.id == pid }) {
+                            // 保留原 previewItem 实例，避免丢掉已补查的 rtfData
+                        } else if self.previewItem != nil {
+                            self.previewItem = nil
+                        }
+                    } else {
+                        let target: Int? = result.items.isEmpty ? nil : 0
+                        if self.selectedIndex != target { self.selectedIndex = target }
+                        self.previewItem = nil
+                    }
+                    self.lastClickedIndex = nil
                 }
             } catch {
                 AppLog.ui.error("加载失败: \(error.localizedDescription)")
@@ -328,140 +407,81 @@ final class HistoryViewModel: ObservableObject {
                 }
             }
             .store(in: &cancellables)
+
+        NotificationCenter.default
+            .publisher(for: .clipboardItemUpdated)
+            .receive(on: RunLoop.main)
+            .sink { [weak self] notification in
+                guard let self, let updated = notification.userInfo?["item"] as? ClipboardItem else { return }
+                if !self.isFiltering, let idx = self.items.firstIndex(where: { $0.id == updated.id }) {
+                    // 原地替换被合并更新的行：不查库、不重置选中、不关闭预览
+                    if self.items[idx] != updated { self.items[idx] = updated }
+                    if self.previewItem?.id == updated.id { self.previewItem = updated }
+                } else {
+                    self.performLoad(query: self.currentQuery, preserveSelection: true)
+                }
+            }
+            .store(in: &cancellables)
+
+        NotificationCenter.default
+            .publisher(for: .clipboardMergeStateChanged)
+            .receive(on: RunLoop.main)
+            .sink { [weak self] notification in
+                guard let snapshot = notification.userInfo?["snapshot"] as? MergeCopySnapshot else { return }
+                self?.mergeSnapshot = snapshot
+            }
+            .store(in: &cancellables)
     }
 
     private func applyFilter(keyword: String, type: ClipboardItemType?, favoritesOnly: Bool) {
         currentPage = 0
+        exitSelectionMode()
         performLoad(query: ClipboardItemQuery(
             keyword: keyword,
             type: type,
             favoriteOnly: favoritesOnly
-        ))
+        ), preserveSelection: false)
     }
 
-    // MARK: - 操作
+    // MARK: - 轻提示
 
-    /// 仅复制到剪贴板（右键菜单用）
-    func copyToClipboard(_ item: ClipboardItem) {
-        pasteboardWriter.write(item) { [weak self] success in
-            guard let self, success else { return }
-            AppLog.ui.info("已复制到剪贴板: \(item.type.rawValue)")
-            self.onItemCopied?()
-        }
-    }
-
-    /// 复制并自动粘贴到目标 App（双击用）
-    func copyAndPaste(_ item: ClipboardItem) {
-        pasteboardWriter.write(item) { [weak self] success in
-            guard let self, success else { return }
-            AppLog.ui.info("已复制并准备粘贴: \(item.type.rawValue)")
-            self.onPasteRequested?()
-        }
-    }
-
-    /// 切换收藏
-    func toggleFavorite(_ item: ClipboardItem) {
-        let store = self.store
-        Task.detached(priority: .userInitiated) { [weak self] in
-            guard let self else { return }
-            do {
-                try store.toggleFavorite(id: item.id)
-                await MainActor.run {
-                    // 筛选/搜索/收藏模式下要按当前条件重新过滤——
-                    // 收藏模式下取消收藏，该条必须立即从列表消失；
-                    // 直接 reload() 会跳出筛选上下文（同时修复搜索态切收藏重置列表的旧问题）
-                    if self.isFiltering {
-                        self.applyFilter(keyword: self.searchText, type: self.selectedType,
-                                         favoritesOnly: self.showFavoritesOnly)
-                    } else {
-                        self.reload()
-                    }
-                }
-            } catch {
-                AppLog.ui.error("收藏切换失败: \(error.localizedDescription)")
+    func showNotice(_ message: String, duration: TimeInterval = 3) {
+        noticeTimer?.invalidate()
+        noticeMessage = message
+        noticeTimer = Timer.scheduledTimer(withTimeInterval: duration, repeats: false) { [weak self] _ in
+            Task { @MainActor in
+                self?.noticeMessage = nil
             }
         }
     }
 
-    /// 删除单条（5s 内可撤销）
-    func delete(_ item: ClipboardItem) {
-        // 取消之前的撤销计时器；上一次删除已失去撤销机会，其图片文件随本次
-        // 后台任务一起清理（文件 I/O 不放主线程）。
-        undoTimer?.invalidate()
-        let previous = lastDeletedItem
-        lastDeletedItem = nil
-        let store = self.store
-
-        Task.detached(priority: .userInitiated) { [weak self] in
-            guard let self else { return }
-            if let previous {
-                store.removeImageFile(for: previous)
-            }
-            do {
-                let deletedItem = try store.delete(id: item.id) ?? item
-                await MainActor.run {
-                    self.lastDeletedItem = deletedItem
-                    self.items.removeAll { $0.id == item.id }
-                    self.totalCount = max(0, self.totalCount - 1)
-                    if self.previewItem?.id == item.id { self.previewItem = nil }
-                    self.selectedIndex = self.items.isEmpty
-                        ? nil
-                        : min(self.selectedIndex ?? 0, self.items.count - 1)
-                    self.showUndoToast = true
-                    // 5s 后自动清除撤销状态，并释放图片文件
-                    self.undoTimer = Timer.scheduledTimer(withTimeInterval: 5, repeats: false) { [weak self] _ in
-                        Task { @MainActor in
-                            guard let self else { return }
-                            self.showUndoToast = false
-                            let deleted = self.lastDeletedItem
-                            self.lastDeletedItem = nil
-                            if let deleted {
-                                Task.detached { store.removeImageFile(for: deleted) }
-                            }
-                        }
-                    }
-                }
-            } catch {
-                AppLog.ui.error("删除失败: \(error.localizedDescription)")
-            }
+    /// 供 +Actions 扩展调用：收藏变化后按当前筛选条件刷新
+    func reloadForFavoriteChange() {
+        if isFiltering {
+            applyFilter(keyword: searchText, type: selectedType, favoritesOnly: showFavoritesOnly)
+        } else {
+            performLoad(query: currentQuery, preserveSelection: true)
         }
     }
 
-    /// 撤销最近一次删除
-    func undoDelete() {
-        guard let item = lastDeletedItem else { return }
-        undoTimer?.invalidate()
-        let store = self.store
-        Task.detached(priority: .userInitiated) { [weak self] in
-            guard let self else { return }
-            do {
-                try store.insert(item)
-                await MainActor.run {
-                    self.lastDeletedItem = nil
-                    self.showUndoToast = false
-                    self.totalCount += 1
-                    self.reload()
-                }
-            } catch {
-                AppLog.ui.error("撤销删除失败: \(error.localizedDescription)")
+    /// 供 +Actions 扩展调用：删除完成后更新列表与撤销状态
+    func applyDeletionResult(removed: [ClipboardItem], ids: Set<String>) {
+        lastDeletedItems = removed
+        dataVersionAtLastLoad = -1
+        let removedOnPage = items.filter { ids.contains($0.id) }.count
+        if !isFiltering && removedOnPage == removed.count {
+            items.removeAll { ids.contains($0.id) }
+            totalCount = max(0, totalCount - removed.count)
+            if currentPage > 0, items.isEmpty, canPrev {
+                prevPage()
+            } else {
+                if previewItem.map({ ids.contains($0.id) }) ?? false { previewItem = nil }
+                selectedIndex = items.isEmpty ? nil : min(selectedIndex ?? 0, items.count - 1)
+                lastClickedIndex = nil
             }
+        } else {
+            loadAll()
         }
-    }
-
-    /// 清空全部（保留收藏）
-    func clearAll() {
-        let store = self.store
-        Task.detached(priority: .userInitiated) { [weak self] in
-            guard let self else { return }
-            do {
-                try store.clearAll(keepingFavorites: true)
-                await MainActor.run {
-                    self.currentPage = 0
-                    self.reload()
-                }
-            } catch {
-                AppLog.ui.error("清空失败: \(error.localizedDescription)")
-            }
-        }
+        showUndoToast = true
     }
 }

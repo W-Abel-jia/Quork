@@ -21,6 +21,8 @@ final class ThumbnailCache: @unchecked Sendable {
     private let fullCache = NSCache<NSString, NSImage>()
     /// 文件图标 / App 图标：固定小尺寸
     private let iconCache = NSCache<NSString, NSImage>()
+    /// 查不到图标的 bundle id 负缓存：避免每次滚动都对无效来源重复调 LaunchServices
+    private let missingAppIcons = NSCache<NSString, NSNumber>()
 
     private init() {
         thumbCache.countLimit = 400
@@ -106,7 +108,9 @@ final class ThumbnailCache: @unchecked Sendable {
 
     /// 后台按 bundle id 反查 App 图标
     func loadAppIcon(forBundleID id: String) async -> NSImage? {
-        if let cached = cachedAppIcon(forBundleID: id) { return cached }
+        let key = "appicon:\(id)"
+        if let cached = iconCache.object(forKey: key as NSString) { return cached }
+        if missingAppIcons.object(forKey: id as NSString) != nil { return nil }
         return await withCheckedContinuation { continuation in
             DispatchQueue.global(qos: .userInitiated).async {
                 var icon: NSImage?
@@ -114,7 +118,9 @@ final class ThumbnailCache: @unchecked Sendable {
                     icon = NSWorkspace.shared.icon(forFile: url.path)
                 }
                 if let icon {
-                    self.iconCache.setObject(icon, forKey: "appicon:\(id)" as NSString)
+                    self.iconCache.setObject(icon, forKey: key as NSString)
+                } else {
+                    self.missingAppIcons.setObject(NSNumber(value: true), forKey: id as NSString)
                 }
                 continuation.resume(returning: icon)
             }

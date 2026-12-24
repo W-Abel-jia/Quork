@@ -30,8 +30,8 @@ rm -rf "$DIST_DIR/Quork.app"
 cp -R "$APP_PATH" "$DIST_DIR/"
 APP="$DIST_DIR/Quork.app"
 
-echo "==> 3. ad-hoc 签名"
-codesign --force --deep --sign - "$APP"
+echo "==> 3. ad-hoc 签名（固定 DR，跨重装保持 TCC 授权）"
+bash scripts/sign_adhoc.sh "$APP"
 
 echo "==> 4. 验证签名"
 codesign --verify --verbose=4 "$APP" 2>&1 | tail -10

@@ -4,6 +4,7 @@ import SwiftUI
 struct MainWindow: View {
     @ObservedObject var viewModel: HistoryViewModel
     @ObservedObject var snippetVM: SnippetViewModel
+    @ObservedObject var statsVM: StatsViewModel
     @ObservedObject var permissions: PermissionsManager
 
     var body: some View {
@@ -23,10 +24,11 @@ struct MainWindow: View {
                 secureInputBanner
             }
 
-            // 历史 / 快捷回复 分段切换
+            // 历史 / 快捷回复 / 统计 分段切换
             Picker("", selection: $viewModel.activeTab) {
                 Text("历史").tag(PanelTab.history)
                 Text("快捷回复").tag(PanelTab.snippets)
+                Text("统计").tag(PanelTab.stats)
             }
             .pickerStyle(.segmented)
             .padding(.horizontal, 12)
@@ -34,11 +36,22 @@ struct MainWindow: View {
             .padding(.bottom, 6)
             .labelsHidden()
 
-            if viewModel.activeTab == .history {
+            if viewModel.activeTab == .history && viewModel.mergeSnapshot.isActive {
+                mergeModeBanner
+            }
+
+            switch viewModel.activeTab {
+            case .history:
                 historyContent
-            } else {
+            case .snippets:
                 SnippetListView(viewModel: snippetVM)
                     .frame(maxHeight: .infinity)
+            case .stats:
+                StatsView(viewModel: statsVM)
+            }
+
+            if viewModel.activeTab == .history && viewModel.isSelectionMode {
+                MultiSelectToolbar(viewModel: viewModel)
             }
 
             Divider()
@@ -49,12 +62,19 @@ struct MainWindow: View {
         .frame(minWidth: 420, minHeight: 360)
         .background(.regularMaterial)
         .overlay(alignment: .bottom) {
-            if viewModel.showUndoToast {
-                undoToast
-                    .padding(.bottom, 40)
-                    .transition(.move(edge: .bottom).combined(with: .opacity))
-                    .animation(.easeInOut(duration: 0.25), value: viewModel.showUndoToast)
+            VStack(spacing: 8) {
+                if viewModel.showUndoToast {
+                    undoToast
+                        .transition(.move(edge: .bottom).combined(with: .opacity))
+                }
+                if let message = viewModel.noticeMessage {
+                    noticeToast(message)
+                        .transition(.move(edge: .bottom).combined(with: .opacity))
+                }
             }
+            .padding(.bottom, 40)
+            .animation(.easeInOut(duration: 0.2), value: viewModel.showUndoToast)
+            .animation(.easeInOut(duration: 0.2), value: viewModel.noticeMessage)
         }
         // 预览面板：全面板覆盖层，不新开窗口、不抢 key window。
         // 动画只绑定"开/关"（nil 性），↑↓ 联动切换条目时不跑 150ms 淡入淡出
@@ -71,6 +91,30 @@ struct MainWindow: View {
 
     // MARK: - 子视图
 
+    private var mergeModeBanner: some View {
+        HStack(spacing: 8) {
+            Image(systemName: "text.badge.plus")
+                .foregroundStyle(.blue)
+            VStack(alignment: .leading, spacing: 2) {
+                Text("连续复制合并中 · 已拼接 \(viewModel.mergeSnapshot.mergedCount) 段文本")
+                    .font(.system(size: 11, weight: .medium))
+                Text("继续按 ⌘C 会把文本追加到同一条记录")
+                    .font(.system(size: 10))
+                    .foregroundStyle(.secondary)
+            }
+            Spacer()
+            Button("清空缓冲") { viewModel.resetMergeBuffer() }
+                .buttonStyle(.borderless)
+                .font(.system(size: 11))
+            Button("完成") { viewModel.toggleMergeMode() }
+                .buttonStyle(.bordered)
+                .controlSize(.small)
+        }
+        .padding(.horizontal, 12)
+        .padding(.vertical, 6)
+        .background(.blue.opacity(0.1))
+    }
+
     /// 历史 Tab 内容（搜索 + 筛选 + 列表）
     private var historyContent: some View {
         Group {
@@ -78,6 +122,17 @@ struct MainWindow: View {
             HStack(spacing: 6) {
                 SearchBar(text: $viewModel.searchText)
                 paginationControl
+                Button {
+                    viewModel.isSelectionMode ? viewModel.exitSelectionMode() : viewModel.enterSelectionMode()
+                } label: {
+                    Image(systemName: viewModel.isSelectionMode ? "checkmark.circle.fill" : "checkmark.circle")
+                        .font(.system(size: 14))
+                        .foregroundStyle(viewModel.isSelectionMode ? Color.accentColor : Color.secondary)
+                        .frame(width: 24, height: 26)
+                        .background(.thinMaterial, in: RoundedRectangle(cornerRadius: 6))
+                }
+                .buttonStyle(.plain)
+                .help(viewModel.isSelectionMode ? "退出多选" : "多选批量操作")
             }
             .padding(.horizontal, 12)
             .padding(.bottom, 8)
@@ -139,33 +194,20 @@ struct MainWindow: View {
             VStack(alignment: .leading, spacing: 2) {
                 Text("自动粘贴与访达剪切需要辅助功能权限")
                     .font(.system(size: 12))
-                Text("点「去授权」→ 系统设置 → 隐私与安全性 → 辅助功能 → 勾选 Quork")
-                    .font(.system(size: 10))
-                    .foregroundStyle(.secondary)
-                Text("开关明明是开的却还提示？重装后签名变了，旧记录已失效，点「修复」")
+                Text("点「去授权」→ 在系统提示里点「打开系统设置」→ 勾选 Quork")
                     .font(.system(size: 10))
                     .foregroundStyle(.secondary)
             }
             Spacer()
-            VStack(spacing: 4) {
-                Button("去授权") {
-                    // 打开系统设置时面板不自动隐藏，用户回来还能看到
-                    (NSApp.delegate as? AppDelegate)?.suppressAutoHide = true
-                    permissions.openSystemAccessibilitySettings()
-                    // 用户从设置回来后自动刷新
-                    DispatchQueue.main.asyncAfter(deadline: .now() + 2) {
-                        permissions.refresh()
-                    }
-                }
-                .buttonStyle(.bordered)
-                .controlSize(.small)
-
-                Button("修复") {
-                    AppDelegate.shared?.repairAccessibilityPermission()
-                }
-                .buttonStyle(.bordered)
-                .controlSize(.small)
+            Button("去授权") {
+                // 面板不自动隐藏，用户回来还能看到状态变化；
+                // 只弹唯一一次系统授权框（会直接把 Quork 加进辅助功能列表）
+                (NSApp.delegate as? AppDelegate)?.suppressAutoHide = true
+                permissions.requestAccessibility()
+                permissions.startMonitoring()
             }
+            .buttonStyle(.bordered)
+            .controlSize(.small)
         }
         .padding(.horizontal, 12)
         .padding(.vertical, 8)
@@ -205,7 +247,7 @@ struct MainWindow: View {
     /// 删除撤销 toast
     private var undoToast: some View {
         HStack(spacing: 8) {
-            Text("已删除")
+            Text(viewModel.undoMessage)
                 .font(.system(size: 12))
                 .foregroundStyle(.secondary)
             Spacer()
@@ -220,6 +262,17 @@ struct MainWindow: View {
         .frame(width: 200)
         .background(.regularMaterial, in: RoundedRectangle(cornerRadius: 10))
         .shadow(color: .black.opacity(0.15), radius: 8, y: 2)
+    }
+
+    private func noticeToast(_ message: String) -> some View {
+        Text(message)
+            .font(.system(size: 11))
+            .lineLimit(2)
+            .padding(.horizontal, 14)
+            .padding(.vertical, 8)
+            .background(.regularMaterial, in: RoundedRectangle(cornerRadius: 8))
+            .shadow(color: .black.opacity(0.12), radius: 6, y: 2)
+            .padding(.horizontal, 20)
     }
 
     private var typeFilter: some View {
@@ -260,21 +313,26 @@ struct MainWindow: View {
                             item: item,
                             index: index,
                             isSelected: viewModel.selectedIndex == index,
+                            isSelectionMode: viewModel.isSelectionMode,
+                            isChecked: viewModel.selectedIDs.contains(item.id),
                             onCopy: { viewModel.copyToClipboard(item) },
                             onPaste: { viewModel.copyAndPaste(item) },
                             onToggleFavorite: { viewModel.toggleFavorite(item) },
-                            onDelete: { viewModel.delete(item) }
+                            onDelete: { viewModel.delete(item) },
+                            onToggleSelection: { viewModel.toggleSelection(item) },
+                            onEnterSelectionMode: { viewModel.enterSelectionMode(anchoring: item) },
+                            onExitSelectionMode: { viewModel.exitSelectionMode() },
+                            onRowTap: { mods in viewModel.handleRowTap(item, index: index, modifiers: mods) }
                         )
+                        .equatable()
                         .id(item.id)
                         Divider().padding(.leading, 48)
                     }
                 }
-                .onChange(of: viewModel.selectedIndex) { idx in
-                    if let idx = idx, idx < viewModel.items.count {
-                        // 不加 withAnimation：翻页时 reload 会把选中重置到第 0 条，
-                        // 每次翻页都跑一遍 0.15s 滚动动画（连按 ←→ 时动画排队），
-                        // 是"翻页发黏"的直接来源；瞬时滚动反而更跟手
-                        proxy.scrollTo(viewModel.items[idx].id, anchor: .center)
+                .onChange(of: viewModel.scrollRequest) { request in
+                    if let request {
+                        // 仅键盘导航触发滚动；anchor=nil 只在条目不可见时最小滚动，翻页到顶
+                        proxy.scrollTo(request.targetID, anchor: request.toTop ? .top : nil)
                     }
                 }
             }
@@ -309,9 +367,7 @@ struct MainWindow: View {
 
     private var statusBar: some View {
         HStack(spacing: 8) {
-            Text(viewModel.activeTab == .history
-                 ? "\(viewModel.items.count) 条记录"
-                 : "\(snippetVM.snippets.count) 条模板")
+            Text(statusBarText)
                 .font(.system(size: 11))
                 .foregroundStyle(.secondary)
             Spacer()
@@ -339,6 +395,19 @@ struct MainWindow: View {
         }
         .padding(.horizontal, 12)
         .padding(.vertical, 6)
+    }
+
+    private var statusBarText: String {
+        switch viewModel.activeTab {
+        case .history:
+            return viewModel.isSelectionMode
+                ? "已选 \(viewModel.selectedIDs.count) / 本页 \(viewModel.items.count) 条"
+                : "\(viewModel.items.count) 条记录"
+        case .snippets:
+            return "\(snippetVM.snippets.count) 条模板"
+        case .stats:
+            return "今日复制 \(statsVM.stats.todayCount) 次"
+        }
     }
 }
 

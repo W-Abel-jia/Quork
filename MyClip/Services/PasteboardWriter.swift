@@ -40,6 +40,24 @@ final class PasteboardWriter: @unchecked Sendable {
         }
     }
 
+    /// 写入纯文本（用于多选合并复制/粘贴），不携带富文本格式。
+    func writePlainText(
+        _ text: String,
+        completion: @escaping @MainActor (Bool) -> Void
+    ) {
+        Task.detached(priority: .userInitiated) {
+            let finalText = UserDefaults.standard.bool(forKey: "trimWhitespaceOnCopy")
+                ? text.trimmingCharacters(in: .whitespacesAndNewlines)
+                : text
+            await MainActor.run {
+                self.pasteboard.clearContents()
+                self.pasteboard.setString(finalText, forType: .string)
+                self.monitor?.absorbChangeCount()
+                completion(true)
+            }
+        }
+    }
+
     private static func preparePayload(
         for item: ClipboardItem,
         store: ClipboardStore

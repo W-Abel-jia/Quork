@@ -6,7 +6,7 @@ macOS clipboard manager (SwiftUI, MVVM). Repo dir is `MyClip` but the built app/
 
 - Build (Debug): `./build.sh` — runs xcodegen, resolves SPM deps, patches a dependency, builds, resets TCC. Prefer this over raw `xcodebuild`.
 - Tests: `xcodebuild -project MyClip.xcodeproj -scheme Quork test -destination 'platform=macOS'` — `QuorkTests` (unit) pass. `QuorkUITests` is broken via CLI (bundle-loader Team-ID mismatch since Xcode 26, pre-existing; its only test `testAppLaunches` also predates LSUIElement and can't pass). Verify with unit tests.
-- Release + DMG: `scripts/build_dmg.sh` → `dist/Quork-0.1.0.dmg` (ad-hoc signed, `dist/` is gitignored).
+- Release + DMG: `scripts/build_dmg.sh` → `dist/Quork-0.1.0.dmg` (ad-hoc signed via `scripts/sign_adhoc.sh`, `dist/` is gitignored).
 - Regenerate project after editing `project.yml`: `xcodegen generate` (requires xcodegen installed).
 
 ## Hard rules
@@ -20,7 +20,7 @@ macOS clipboard manager (SwiftUI, MVVM). Repo dir is `MyClip` but the built app/
 
 - `build.sh` deletes a `#Preview` block from the checked-out `KeyboardShortcuts` package — required for Xcode 26 CLI builds. Building without that patch via plain `xcodebuild` may fail with plugin errors.
 - Accessibility TCC reset is **opt-in** (`QUORK_RESET_TCC=1 ./build.sh`). `tccutil` keys on bundle id, so resetting on every build also wipes the grant of the installed `/Applications/Quork.app` — that was the cause of "reinstalled, toggle is on, app still says unauthorized". (The `buildPhases:` entry that used to be in `project.yml` was never generated — XcodeGen wants `preBuildScripts`/`postBuildScripts` — so only `build.sh` ever did this.)
-- Ad-hoc signing means every rebuild changes the cdhash, so an existing TCC record stops matching the new copy (toggle looks on, `AXIsProcessTrusted()` is false). The panel banner has a 修复 button → `AppDelegate.repairAccessibilityPermission()` (tccutil reset + re-prompt + relaunch). Goes away with Developer ID signing.
+- Ad-hoc signing: `scripts/sign_adhoc.sh` embeds a **fixed designated requirement** (`designated => identifier "com.quork.app"`), keeps hardened runtime + entitlements (`--deep` alone would wipe entitlements and put outer requirements on Sparkle nested code), and preserves TCC grants across rebuilds. Never replace it with plain `codesign --force --deep --sign -`. Legacy cdhash-bound records from older builds can still look on while `AXIsProcessTrusted()` is false → handled automatically on launch by `PermissionsManager.autoRepairStaleGrantIfNeeded()` (only when previously granted, not yet trusted, and binary cdhash not yet auto-repaired once): resets TCC once and fires a single system prompt. There is **no 修复 button** anywhere; `AXIsProcessTrustedWithOptions` prompt only runs from user clicks or that one-shot auto-repair.
 - App is `LSUIElement` (menu-bar only, no Dock icon); settings window is managed manually in `AppDelegate.openSettings()` because SwiftUI `Settings` scene is unreliable under LSUIElement.
 - Sandbox is **disabled** (`app-sandbox=false`); only `apple-events` entitlement is on (Finder cut/paste via Apple Events).
 - macOS 13.0+, Swift 5.9. SPM deps: GRDB (6.29+), KeyboardShortcuts (2.0+), Sparkle (2.6+). No test framework config beyond XCTest defaults.

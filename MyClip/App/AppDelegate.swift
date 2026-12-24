@@ -21,11 +21,14 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate {
     private(set) var hotkeyManager: HotkeyManager!
     private(set) var historyVM: HistoryViewModel!
     private(set) var snippetVM: SnippetViewModel!
+    private(set) var statsVM: StatsViewModel!
+    private(set) var backupVM: BackupViewModel!
     private(set) var finderCut: FinderCutManager!
 
     // MARK: - UI 组件
 
     private var statusItem: NSStatusItem!
+    private var mergeMenuItem: NSMenuItem?
     /// Sparkle 自动更新控制器（菜单"检查更新"和设置页按钮都走它）
     private var updaterController: SPUStandardUpdaterController!
     // panel / settingsWindow / previousApp 供 AppDelegate+Panel.swift / +Keyboard.swift
@@ -69,6 +72,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate {
         monitor = ClipboardMonitor(store: store)
         historyVM = HistoryViewModel(store: store, monitor: monitor)
         snippetVM = SnippetViewModel(store: store)
+        statsVM = StatsViewModel(store: store)
+        backupVM = BackupViewModel(store: store)
         hotkeyManager = HotkeyManager()
         finderCut = FinderCutManager()
         // Sparkle：startingUpdater 开启后台定期检查（默认每天一次）
@@ -104,6 +109,14 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate {
         // 权限可能尚未授予，监听权限变化自动启动
         startFinderCutWhenPermitted()
 
+        // 安装/覆盖更新后若旧授权记录已失效：自动清旧记录并弹唯一一次系统申请。
+        // 延迟到首屏/首次同意弹窗之后再跑，避免启动时多个窗口叠在一起。
+        if !isDemoMode {
+            DispatchQueue.main.asyncAfter(deadline: .now() + 1.5) { [weak self] in
+                self?.permissions.autoRepairStaleGrantIfNeeded { _ in }
+            }
+        }
+
         // 右键"复制"：仅隐藏面板，回切焦点
         historyVM.onItemCopied = { [weak self] in
             DispatchQueue.main.async {
@@ -115,6 +128,22 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate {
             DispatchQueue.main.async {
                 self?.hidePanelAndPaste()
             }
+        }
+        historyVM.onToggleMergeMode = { [weak self] in
+            self?.monitor.toggleMergeMode()
+        }
+        historyVM.onResetMergeBuffer = { [weak self] in
+            self?.monitor.resetMergeBuffer()
+        }
+        historyVM.onExportSelected = { [weak self] ids in
+            guard let self else { return }
+            self.backupVM.exportItems(ids: ids, anchorWindow: self.panel) { [weak self] message in
+                self?.historyVM.showNotice(message)
+            }
+        }
+        backupVM.onHistoryImported = { [weak self] in
+            self?.historyVM.loadAll()
+            self?.snippetVM.loadAll()
         }
         // 快捷回复：写入剪贴板 + 隐藏 + 自动粘贴
         snippetVM.onPasteRequested = { [weak self] content in
@@ -153,6 +182,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate {
                 self.openSettings()
             case "snippets":
                 self.showPanel(tab: .snippets)
+            case "stats":
+                self.showPanel(tab: .stats)
             case "preview":
                 self.showPanel(tab: .history)
                 DispatchQueue.main.asyncAfter(deadline: .now() + 0.6) {
@@ -238,59 +269,66 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate {
     // MARK: - 状态栏
 
     private func setupStatusBar() {
-        statusItem = NSStatusBar.system.statusItem(withLength: NSStatusItem.variableLength)
+        statusItem = NSStatusBar.system.statusItem(withLength: NSStatusItem.squareLength)
 
         if let button = statusItem.button {
-            button.image = NSImage(
-                systemSymbolName: "doc.on.clipboard",
-                accessibilityDescription: "Quork"
-            )
-            button.image?.isTemplate = true
+            // 品牌 Q 标识（矢量 PDF 模板图，自动适配深浅色菜单栏与选中高亮）
+            if let icon = NSImage(named: "MenuBarIcon") {
+                icon.size = NSSize(width: 18, height: 18)
+                icon.isTemplate = true
+                icon.accessibilityDescription = "Quork"
+                button.image = icon
+            } else {
+                button.image = NSImage(
+                    systemSymbolName: "q.circle",
+                    accessibilityDescription: "Quork"
+                )
+                button.image?.isTemplate = true
+            }
+            button.imagePosition = .imageOnly
         }
 
         let menu = NSMenu()
-        menu.addItem(withTitle: "打开 Quork", action: #selector(togglePanelAction), keyEquivalent: "")
+        menu.delegate = self
+        let symbolConfig = NSImage.SymbolConfiguration(pointSize: 14, weight: .regular)
+        func menuIcon(_ name: String) -> NSImage? {
+            let image = NSImage(systemSymbolName: name, accessibilityDescription: nil)?
+                .withSymbolConfiguration(symbolConfig)
+            image?.isTemplate = true
+            return image
+        }
+        func applyMenuIcon(_ item: NSMenuItem, _ name: String) {
+            item.image = menuIcon(name)
+            // macOS 27+ 默认自动隐藏菜单项图标，需显式声明 .visible 才显示
+            if #available(macOS 27.0, *) {
+                item.preferredImageVisibility = .visible
+            }
+        }
+        func makeItem(_ title: String, action: Selector?, key: String = "", icon: String) -> NSMenuItem {
+            let item = NSMenuItem(title: title, action: action, keyEquivalent: key)
+            item.target = self
+            applyMenuIcon(item, icon)
+            return item
+        }
+        menu.addItem(makeItem("打开 Quork", action: #selector(togglePanelAction), icon: "macwindow"))
+        menu.addItem(makeItem("复制统计", action: #selector(openStatsAction), icon: "chart.bar"))
         menu.addItem(.separator())
-        menu.addItem(withTitle: "检查更新…", action: #selector(checkForUpdates), keyEquivalent: "")
-        menu.addItem(withTitle: "设置…", action: #selector(openSettings), keyEquivalent: ",")
+        let mergeItem = makeItem("开启连续复制合并", action: #selector(toggleMergeModeAction), icon: "arrow.triangle.merge")
+        menu.addItem(mergeItem)
+        self.mergeMenuItem = mergeItem
         menu.addItem(.separator())
-        menu.addItem(withTitle: "退出 Quork", action: #selector(NSApplication.terminate(_:)), keyEquivalent: "q")
+        menu.addItem(makeItem("检查更新…", action: #selector(checkForUpdates), icon: "arrow.triangle.2.circlepath"))
+        menu.addItem(makeItem("设置…", action: #selector(openSettings), key: ",", icon: "gearshape"))
+        menu.addItem(.separator())
+        let quitItem = NSMenuItem(title: "退出 Quork", action: #selector(NSApplication.terminate(_:)), keyEquivalent: "q")
+        quitItem.target = NSApp
+        applyMenuIcon(quitItem, "power")
+        menu.addItem(quitItem)
         statusItem.menu = menu
     }
 
     @objc func checkForUpdates() {
         updaterController.checkForUpdates(nil)
-    }
-
-    /// 修复"系统设置里开关是开的，App 仍说没授权"：
-    /// ad-hoc 签名重装后 cdhash 变了，旧授权记录对不上新副本。
-    /// 删掉旧记录 → 重新弹系统申请 → 打开设置页 → 提示重启生效。
-    @objc func repairAccessibilityPermission() {
-        // 打开系统设置和弹窗期间不要让面板自动隐藏
-        suppressAutoHide = true
-        permissions.resetAccessibilityGrant { [weak self] _ in
-            guard let self else { return }
-            self.permissions.requestAccessibility()
-            self.permissions.openSystemAccessibilitySettings()
-
-            let alert = NSAlert()
-            alert.messageText = "已清除旧的授权记录"
-            alert.informativeText = """
-            重装或更新后，系统里那条旧记录对应的是上一个版本的签名，所以开关看着是开的、App 仍然拿不到权限。
-
-            请在刚打开的「隐私与安全性 → 辅助功能」列表里：
-            1. 如果还能看到 Quork，先选中它按 − 删除；
-            2. 再点 + 添加「应用程序」里的 Quork，并确认开关打开。
-
-            完成后重启 Quork 即可生效。
-            """
-            alert.addButton(withTitle: "重启 Quork")
-            alert.addButton(withTitle: "稍后手动重启")
-            alert.alertStyle = .informational
-            if self.runModalForLSUIElement(alert) == .alertFirstButtonReturn {
-                self.permissions.relaunchApp()
-            }
-        }
     }
 
     @objc func openSettings() {
@@ -310,10 +348,11 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate {
         let hostingView = NSHostingView(
             rootView: SettingsView()
                 .environmentObject(permissions)
+                .environmentObject(backupVM)
         )
 
         let window = NSWindow(
-            contentRect: NSRect(x: 0, y: 0, width: 460, height: 520),
+            contentRect: NSRect(x: 0, y: 0, width: 460, height: 580),
             styleMask: [.titled, .closable, .miniaturizable],
             backing: .buffered,
             defer: false
@@ -340,6 +379,9 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate {
         hotkeyManager.registerSnippetToggle { [weak self] in
             DispatchQueue.main.async { self?.togglePanel(tab: .snippets) }
         }
+        hotkeyManager.registerMergeToggle { [weak self] in
+            DispatchQueue.main.async { self?.monitor.toggleMergeMode() }
+        }
     }
 
     // MARK: - 监控启动
@@ -363,14 +405,10 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate {
             return
         }
 
-        // 首次启动时主动弹一次系统授权引导（不会重复弹）
-        let options: NSDictionary = [kAXTrustedCheckOptionPrompt.takeUnretainedValue() as String: true]
-        _ = AXIsProcessTrustedWithOptions(options)
-
-        // 未授权期间退避轮询（3s → 6s → 12s → …60s 封顶），授权成功即停。
-        // 旧实现固定 3 秒轮询且永远不停，与应用生命周期等长
+        // 启动时不自动弹系统授权框（避免首次启动连弹多个窗口），由用户点「去授权」触发。
+        // 未授权期间按 5s 间隔轻量检测（纯本地系统调用），授权成功即停并启动 FinderCut。
         finderCutRetryCount = 0
-        scheduleFinderCutRetry(interval: 3.0)
+        scheduleFinderCutRetry(interval: 5.0)
     }
 
     private func scheduleFinderCutRetry(interval: TimeInterval) {
@@ -384,10 +422,24 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate {
                     AppLog.app.info("FinderCut 已在权限授予后自动启动")
                 } else {
                     self.finderCutRetryCount += 1
-                    let next = min(3.0 * pow(2.0, Double(self.finderCutRetryCount)), 60.0)
-                    self.scheduleFinderCutRetry(interval: next)
+                    self.scheduleFinderCutRetry(interval: 5.0)
                 }
             }
         }
+    }
+}
+
+// MARK: - NSMenuDelegate
+
+extension AppDelegate: NSMenuDelegate {
+    func menuWillOpen(_ menu: NSMenu) {
+        guard let mergeItem = mergeMenuItem,
+              menu.items.contains(where: { $0 === mergeItem }),
+              let monitor else { return }
+        let snapshot = monitor.mergeCopySnapshot()
+        mergeItem.state = snapshot.isActive ? .on : .off
+        mergeItem.title = snapshot.isActive
+            ? "完成连续复制合并（已拼接 \(snapshot.mergedCount) 段）"
+            : "开启连续复制合并（⌘⇧M）"
     }
 }
