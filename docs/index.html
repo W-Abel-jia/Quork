@@ -8,8 +8,10 @@
 <meta property="og:title" content="Quork — 让访达终于能剪切文件的 Mac 剪贴板工具">
 <meta property="og:description" content="访达 ⌘X/⌘V 剪切移动文件 + 剪贴板历史 + 快捷回复模板。全本地、不联网、免费下载。">
 <meta property="og:type" content="website">
+<meta property="og:url" content="https://w-abel-jia.github.io/Quork/">
 <meta property="og:image" content="https://w-abel-jia.github.io/Quork/assets/og.png">
 <meta name="twitter:card" content="summary_large_image">
+<link rel="canonical" href="https://w-abel-jia.github.io/Quork/">
 <link rel="icon" href="icon.png">
 <link rel="stylesheet" href="style.css">
 </head>
@@ -42,7 +44,7 @@
       <a class="btn btn-primary" href="https://github.com/W-Abel-jia/Quork/releases/latest">免费下载</a>
       <a class="btn btn-ghost" href="https://github.com/W-Abel-jia/Quork">在 GitHub 查看源码</a>
     </div>
-    <p class="meta">macOS 13.0 或更高版本 · Apple Silicon 与 Intel · 完全免费 · 开源</p>
+    <p class="meta"><a href="https://github.com/W-Abel-jia/Quork/releases/tag/v0.1.1">v0.1.1</a> · macOS 13.0 或更高版本 · Apple Silicon 与 Intel · 完全免费 · MIT 开源</p>
   </div>
 </header>
 
@@ -66,8 +68,20 @@
         </p>
       </div>
       <div class="pillar-media">
-        <img src="assets/finder-cut.gif" alt="在访达中用 ⌘X 和 ⌘V 移动文件的演示"
-             onerror="this.parentElement.innerHTML='<p style=&quot;color:var(--text-dim);font-size:14px;padding:40px 12px&quot;>演示动图即将补充</p>'">
+        <div class="cut-demo" role="img" aria-label="选中文件按 Command X，到目标文件夹按 Command V，文件移动完成">
+          <div class="cut-step">
+            <span class="cut-number">1</span>
+            <div><strong>选中要移动的文件</strong><small>季度报告.pdf</small></div>
+            <kbd>⌘X</kbd>
+          </div>
+          <div class="cut-connector" aria-hidden="true">↓</div>
+          <div class="cut-step">
+            <span class="cut-number">2</span>
+            <div><strong>打开目标文件夹</strong><small>工作项目</small></div>
+            <kbd>⌘V</kbd>
+          </div>
+          <div class="cut-result">✓ 文件已移动 · 需要时按 ⌘Z 撤销</div>
+        </div>
       </div>
     </div>
 
@@ -282,7 +296,7 @@
 
     <details>
       <summary>要收费吗？</summary>
-      <p>目前完全免费，源码开源。</p>
+      <p>完全免费，基于 <a href="https://github.com/W-Abel-jia/Quork/blob/main/LICENSE">MIT License</a> 开源。</p>
     </details>
   </div>
 </section>
@@ -294,6 +308,7 @@
       <a href="https://github.com/W-Abel-jia/Quork/releases">更新日志</a>
       <a href="https://github.com/W-Abel-jia/Quork/issues">反馈问题</a>
       <a href="privacy.html">隐私政策</a>
+      <a href="https://github.com/W-Abel-jia/Quork/blob/main/LICENSE">MIT License</a>
       <a href="en/">English</a>
     </div>
     <p>Quork 是一个人做的开源小工具。用 GRDB、KeyboardShortcuts、Sparkle 构建。</p>

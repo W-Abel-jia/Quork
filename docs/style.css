@@ -204,6 +204,51 @@ h2 {
     margin: 0 auto;
 }
 
+.cut-demo {
+    padding: 18px;
+    text-align: left;
+}
+
+.cut-step {
+    display: flex;
+    align-items: center;
+    gap: 12px;
+    padding: 16px;
+    background: var(--bg-card);
+    border: 1px solid var(--border);
+    border-radius: 12px;
+}
+
+.cut-step > div { flex: 1; }
+.cut-step strong, .cut-step small { display: block; }
+.cut-step small { color: var(--text-dim); margin-top: 2px; }
+
+.cut-number {
+    display: grid;
+    place-items: center;
+    width: 26px;
+    height: 26px;
+    border-radius: 50%;
+    background: var(--accent-soft);
+    color: var(--accent);
+    font-size: 13px;
+    font-weight: 600;
+}
+
+.cut-connector {
+    height: 28px;
+    padding-left: 28px;
+    color: var(--text-dim);
+    line-height: 28px;
+}
+
+.cut-result {
+    margin-top: 16px;
+    color: #34c759;
+    font-size: 13px;
+    text-align: center;
+}
+
 .badge {
     display: inline-block;
     font-size: 12px;

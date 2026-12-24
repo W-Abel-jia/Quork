@@ -20,6 +20,7 @@
   <img src="https://img.shields.io/badge/macOS-13.0+-blue?style=flat-square" alt="macOS 13+">
   <img src="https://img.shields.io/badge/Swift-5.9-orange?style=flat-square" alt="Swift 5.9">
   <img src="https://img.shields.io/badge/自动更新-Sparkle-brightgreen?style=flat-square" alt="Sparkle">
+  <a href="LICENSE"><img src="https://img.shields.io/badge/License-MIT-green?style=flat-square" alt="MIT License"></a>
 </p>
 
 ---
@@ -129,6 +130,10 @@ SwiftUI + AppKit，MVVM + 依赖注入，几个值得说的设计：
 - [ ] 历史导出 / 导入（JSON 备份）
 - [ ] Developer ID 签名 + 公证（消灭"无法验证开发者"和更新后重授权）
 - [ ] 统计页（今日复制数、常用来源）
+
+## 📄 开源许可
+
+本项目基于 [MIT License](LICENSE) 开源，可自由使用、修改和分发，但需保留原始许可声明。
 
 ## ❓ FAQ
 
